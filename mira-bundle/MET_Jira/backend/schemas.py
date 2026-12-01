@@ -300,6 +300,16 @@ class AlertTestIn(BaseModel):
     email: str | None = Field(default=None, max_length=254)
 
 
+class LlmSettingsIn(BaseModel):
+    enabled: bool = True
+    provider: Literal["auto", "ollama", "gemini", "openai"] = "auto"
+    base_url: str = Field(default="", max_length=512)
+    model: str = Field(default="", max_length=200)
+    timeout: int = Field(default=90, ge=5, le=600)
+    api_key: str | None = Field(default=None, max_length=512)
+    clear_api_key: bool = False
+
+
 class LocalUserIn(BaseModel):
     username: str = Field(pattern=r"^[A-Za-z0-9._-]{2,64}$")
     display_name: str

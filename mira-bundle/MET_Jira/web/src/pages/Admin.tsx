@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, qs } from '../api'
 import { PasswordModal } from '../components/PasswordModal'
 import { Avatar, Empty, Modal, Spinner, Tabs, useDebounced } from '../components/ui'
@@ -782,6 +783,9 @@ function AiTab() {
           ) : (
             <span className="err-text">● {s?.enabled ? t('不可达：{error}', { error: tServer(s.error) }) : t('未启用')}</span>
           )}
+          <Link className="btn sm" to="/settings/llm">
+            {t('配置模型')}
+          </Link>
           <button className="btn sm" onClick={() => status.refetch()}>
             {t('重新检测')}
           </button>

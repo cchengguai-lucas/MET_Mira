@@ -388,8 +388,14 @@ def run_chat_snapshot(snapshot: ChatSnapshot) -> Iterator[dict[str, Any]]:
                 if not tool_calls:
                     final = message.get("content") or ""
                     break
-                convo.append({"role": "assistant", "content": message.get("content") or "",
-                              "tool_calls": tool_calls})
+                assistant_msg: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": message.get("content") or "",
+                    "tool_calls": tool_calls,
+                }
+                if message.get("extra_content"):
+                    assistant_msg["extra_content"] = message["extra_content"]
+                convo.append(assistant_msg)
                 for call in tool_calls:
                     name = call["function"]["name"]
                     try:

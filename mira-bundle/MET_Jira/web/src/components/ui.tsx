@@ -277,6 +277,7 @@ export const SETTINGS_ICON_TINT: Partial<Record<FieldIconName, string>> = {
   org: '#5ac8fa',
   settings: '#636366',
   help: '#007aff',
+  sparkles: '#0a84ff',
 }
 
 export function FieldIcon({ name, size = 14 }: { name: FieldIconName; size?: number }) {

@@ -70,6 +70,11 @@ export function SettingsLayout() {
           </NavLink>
           <div className="menu-label">{t('系统')}</div>
           {user.is_admin && (
+            <NavLink to="/settings/llm" className={({ isActive }) => `menu-item${isActive ? ' active' : ''}`}>
+              <SettingsGlyph name="sparkles" size={13} /> {t('LLM 模型设置')}
+            </NavLink>
+          )}
+          {user.is_admin && (
             <NavLink to="/admin" className="menu-item">
               <SettingsGlyph name="admin" size={13} /> {t('管理后台')}
             </NavLink>
@@ -259,10 +264,21 @@ export function NotificationsSettings() {
 
 export function SettingsHub() {
   const navigate = useNavigate()
+  const { user } = useApp()
   const { theme, toggleTheme, openShortcuts, setIssueChrome, issueChromePref, openLanguage } = useSettingsActions()
   const [chromeOpen, setChromeOpen] = useState(false)
 
   const tiles: { icon: FieldIconName; title: string; hint: string; onClick: () => void }[] = [
+    ...(user.is_admin
+      ? [
+          {
+            icon: 'sparkles' as FieldIconName,
+            title: t('LLM 模型设置'),
+            hint: t('配置 Ollama、Gemini 或兼容模型'),
+            onClick: () => navigate('/settings/llm'),
+          },
+        ]
+      : []),
     {
       icon: 'bell',
       title: t('通知设置'),

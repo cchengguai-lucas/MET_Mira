@@ -42,6 +42,9 @@ const SettingsHub = lazyRoute(() =>
 const NotificationsSettings = lazyRoute(() =>
   import('./pages/Settings').then((module) => ({ default: module.NotificationsSettings })),
 )
+const LlmSettings = lazyRoute(() =>
+  import('./pages/LlmSettings').then((module) => ({ default: module.LlmSettings })),
+)
 const ReportsPage = lazyRoute(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })))
 const ProjectSettingsPage = lazyRoute(() =>
   import('./pages/ProjectSettings').then((m) => ({ default: m.ProjectSettingsPage })),
@@ -109,6 +112,7 @@ export function App() {
               <Route path="settings" element={<SettingsLayout />}>
                 <Route index element={<SettingsHub />} />
                 <Route path="notifications" element={<NotificationsSettings />} />
+                <Route path="llm" element={<LlmSettings />} />
               </Route>
               <Route path="guide" element={<GuidePage />} />
               <Route path="guide/glossary" element={<GuideGlossaryPage />} />

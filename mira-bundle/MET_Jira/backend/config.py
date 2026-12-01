@@ -72,8 +72,10 @@ class Settings:
     max_upload_mb: int
     attachment_reconcile_grace_seconds: int
     llm_enabled: bool
+    llm_provider: str
     llm_base_url: str
     llm_model: str
+    llm_api_key: str
     llm_timeout: int
     org_sync_hour: int
     due_digest_hour: int
@@ -198,8 +200,10 @@ def get_settings() -> Settings:
             "METJIRA_ATTACHMENT_RECONCILE_GRACE_SECONDS", 300
         ),
         llm_enabled=_bool("METJIRA_LLM_ENABLED", True),
+        llm_provider=_get("METJIRA_LLM_PROVIDER", "auto").lower(),
         llm_base_url=_get("METJIRA_LLM_BASE_URL", "http://10.113.17.65:8001/v1"),
         llm_model=_get("METJIRA_LLM_MODEL", "DeepSeek V4 Flash"),
+        llm_api_key=_get("METJIRA_LLM_API_KEY", ""),
         llm_timeout=_int("METJIRA_LLM_TIMEOUT", 90),
         org_sync_hour=_int("METJIRA_ORG_SYNC_HOUR", 2),
         due_digest_hour=_int("METJIRA_DUE_DIGEST_HOUR", 8),

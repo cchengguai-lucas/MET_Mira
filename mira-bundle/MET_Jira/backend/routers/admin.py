@@ -11,9 +11,10 @@ from ..config import get_settings
 from ..db import get_db, session_factory, utcnow
 from ..deps import require_admin
 from ..models import AgentAudit, OrgSyncRun, User
-from ..schemas import AlertTestIn, LocalUserIn, UserAdminUpdate
+from ..schemas import AlertTestIn, LlmSettingsIn, LocalUserIn, UserAdminUpdate
 from ..security import hash_password
 from ..serialize import iso, user_brief, user_full
+from ..services import llm
 from ..services.alerts import Mail, mail_configured, push_wecom, send_mail, wecom_configured
 from ..services.ldap_auth import load_ldap_settings
 from ..services.org_sync import (
@@ -285,3 +286,61 @@ def agent_audits(
             }
         )
     return {"audits": result}
+
+
+def _validate_llm_url(url: str) -> None:
+    cleaned = url.strip()
+    if cleaned and not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+        raise HTTPException(400, "接口地址必须以 http:// 或 https:// 开头")
+
+
+@router.get("/llm")
+async def get_llm_settings(_admin: User = Depends(require_admin)) -> dict:
+    return await run_in_threadpool(llm.settings_view)
+
+
+@router.put("/llm")
+async def update_llm_settings(
+    body: LlmSettingsIn, _admin: User = Depends(require_admin)
+) -> dict:
+    _validate_llm_url(body.base_url)
+    try:
+        view = llm.save_override(
+            enabled=body.enabled,
+            provider=body.provider,
+            base_url=body.base_url,
+            model=body.model,
+            timeout=body.timeout,
+            api_key=body.api_key,
+            clear_api_key=body.clear_api_key,
+        )
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    return view
+
+
+@router.post("/llm/test")
+async def test_llm_settings(
+    body: LlmSettingsIn, _admin: User = Depends(require_admin)
+) -> dict:
+    _validate_llm_url(body.base_url)
+    if body.clear_api_key:
+        effective_key = ""
+    elif body.api_key is not None and body.api_key.strip():
+        effective_key = body.api_key.strip()
+    else:
+        effective_key = llm.stored_api_key_for(body.provider, body.base_url, body.model)
+    cfg = llm.build_config(
+        enabled=body.enabled,
+        provider=body.provider,
+        base_url=body.base_url,
+        model=body.model,
+        timeout=body.timeout,
+        api_key=effective_key,
+    )
+    return await run_in_threadpool(llm.probe, True, cfg)
+
+
+@router.delete("/llm")
+async def reset_llm_settings(_admin: User = Depends(require_admin)) -> dict:
+    return await run_in_threadpool(llm.clear_override)
