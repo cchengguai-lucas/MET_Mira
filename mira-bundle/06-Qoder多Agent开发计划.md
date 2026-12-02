@@ -30,10 +30,11 @@
   2. 已发布排期基线不可变且版本化；自动化改期必须经 PM 确认并通过乐观锁（`analysis_token` + `expected_lock_version`）执行。
   3. **严禁破坏既有核心业务表**；I5 交付证据链仅允许通过向后兼容的 Alembic `0033`（`down_revision = "0032"`）新增一张独立追加表 `delivery_ledger`。
   4. **回滚沙盒铁律**：预演绝不能真实写库、绝不能真实发出 `outbox_events`、绝不能写入 `delivery_ledger`；**必须排除内部含 `db.commit()` 的工具（如 `agent_tools.py` 中的 `apply_workflow`）与 `apply_cascade`**（它们走纯校验/只读预览，不进回滚沙盒）。
-  5. **不放宽三方会签不变量**：I2 本次锁定 **L0 影响域标注**（LLM 抽取变更接口事实并标注受影响专业，依然保留三方重签 fail-closed 兜底，不削弱现有门禁）。
-  6. **前端硬校验**：每次改动前端必须通过 `npm run i18n:check`、`npm run typecheck`、`npm test`、`npm run build`（**入口包体预算 `<= 580 kB`**，所有新增组件必须懒加载！）。
-  7. **后端硬校验**：每次改动后端必须通过 `.venv/bin/ruff check <changed files>` 和 `.venv/bin/pytest -q <related tests>`。
-  8. **数据安全**：严禁读取、打印或提交 `.env`、`data/llm_settings.json` 及任何真实企业数据或 API Key。
+  5. **不放宽三方会签不变量（I2-L0 + L1）**：I2 本次主推 **L0 影响域标注 + L1 提交前接口矛盾拦截**（LLM 抽取接口事实并标明受影响专业；同一方案内接口描述自相矛盾时在发起会签前标红拦截），依然保留三方重签 fail-closed 兜底（L2 仅作为阶段 4 全绿后的余力可选开关）。
+  6. **PostgreSQL 与 SQLite 双库真实可运行**：I1 预演与确认结算**不能只在 SQLite 开放**——在 PostgreSQL 16（`127.0.0.1:5433`）下必须通过行锁（`SELECT ... FOR UPDATE`）完成指纹复核与同事务入账，确保本地 `:8800` 演示端到端畅通。
+  7. **前端硬校验**：每次改动前端必须通过 `npm run i18n:check`、`npm run typecheck`、`npm test`、`npm run build`（**入口包体预算 `<= 580 kB`**，所有新增组件必须懒加载！）。
+  8. **后端硬校验**：每次改动后端必须通过 `.venv/bin/ruff check <changed files>` 和 `.venv/bin/pytest -q <related tests>`。
+  9. **数据安全**：严禁读取、打印或提交 `.env`、`data/llm_settings.json` 及任何真实企业数据或 API Key。
 
 ### Qoder 市场 Plugins 与内置能力绑定规范
 
@@ -47,17 +48,18 @@
 
 ---
 
-## 二、本次赛事终版核心主需求（M 档 + I3a + Mock Jira 底座）
+## 二、本次赛事终版核心主需求（查重校准版：M 档 I2-L0/L1 + I1 + I3a + I5 Meta）
 
 ### 需求标题
-**Mira 可信交付控制面：副作用预演回执（I1）× 跨专业影响域契约（I2-L0）× 反事实交期沙盘（I3a）× 防篡改交付证据链（I5 + Meta-DELIVER）**
+**Mira 可信交付控制面：机电软接口契约与矛盾拦截（I2-L0/L1）× 副作用预演回执（I1）× 反事实沙盘（I3a）× Meta-DELIVER 证据链（I5）**
 
-### 为什么这套组合能冲刺高奖（避开平庸清单）
-1. **I1 副作用预演回执 + 世界状态指纹（主菜）**：行业里的 HITL 确认卡只写“Agent 想做 X”；我们把 `agent_tools.prepare/runner` 放进 SQLAlchemy `SAVEPOINT` 事务里**真实跑一遍再回滚**，把**字段 Diff、门禁裁决（放行/拦截原因码）、将产生的 Outbox 通知收件人、交期影响天数、世界状态 SHA-256 指纹**直接贴在确认卡上——*确认不是点头，是看着后果点头*。点确认时重算世界状态指纹，任何上游状态/签核/软件快照漂移直接拒绝并要求重新预演。
-2. **I5 交付证据链 + Meta-DELIVER（证明层）**：每一次门禁裁决、确认/拒绝、交接推进、软件快照同步、改期落地全部写入哈希链（`hash = SHA-256(prev_hash + canonical_payload)`）；同时把 **Qoder 四个 Agent 的交接记录（上游文档哈希、Commit SHA、测试摘要）** 导入同一条链！评委现场点击「校验」全绿，手改数据库一行立刻变红并精确指出篡改行号——*不是我们说它可审计，是你现在就能校验*。
-3. **I2-L0 跨专业接口影响域标注（领域深度）**：扩展 `scheme.py` 的 `compare_notes`，当方案实质变更时额外抽取受影响的专业域（`electrical` / `process` / `software`）与变更要点，在方案会签卡片与通知中高亮“重点复核专业”，同时**完整保留既有 fail-closed 三方重签安全不变量**。
-4. **I3a 反事实交期沙盘（共用 I1 沙盒的高性价比加分项）**：复用同一个回滚沙盒提供**只读** Agent 工具 `simulate_schedule`（及对应 API），支持提问 *“如果 SWJIRA-2048 再晚 3 天会怎样？”* → 沙盒内临时偏移截止日 → 调用既有 `schedule_cascade.suggest_cascade` → 返回目标日偏差与受影响下游单据 → 回滚（零写库风险）。
-5. **底座完整履约 `01-报名提案`**：保留独立可交互的 **Mock 软件 Jira Relay（`127.0.0.1:18787`）**、一键重置竞赛沙箱脚本、4 阶段交接投影与交付效能指标，彻底打通演示闭环。
+### 为什么这套定位经得起查重与评委深挖
+> **核心策略**：不把业界已有模式（plan/apply 预演、what-if、哈希链）吹成“机制首创”，而是**主动声明借鉴**，把创新落点压进冷门且高壁垒的**「机电软协同真实门禁」**与**「产品自证 Meta-DELIVER」**：
+1. **I2-L0 + L1 跨专业接口契约与前置矛盾拦截（真正的主创新主张）**：通用 PM/Agent 工具不碰机电软物理接口。我们在 `scheme.py` 中抽取关键接口事实（信号/电平/协议/IO/节拍）：**L0** 在变更重签时标注受影响专业域（电气/工艺/软件）与变更要点；**L1** 在发起会签前检测同一方案内是否自相矛盾（如「24V NPN」与「按 PNP 逻辑」冲突）并直接标红拦截，既零破坏“三方全清”安全不变量，又解决真实工业盲签痛点。
+2. **I1 副作用预演回执 + 世界状态指纹（核心工程亮点，含 PostgreSQL 实测）**：借鉴 Terraform 式 `plan/apply` 与 `Blastshield` 事务回滚思路，把它接进机电软交付门禁——把字段 Diff、门禁裁决（拦截出红卡）、预计 Outbox 通知、交期影响与 SHA-256 世界状态指纹贴在确认卡上，在 SQLite 与 PostgreSQL（`SELECT ... FOR UPDATE`）下均严格按指纹结算。
+3. **I5 交付证据链 + Meta-DELIVER（差异化证明层）**：借鉴 `agent-audit` 可校验哈希链并**自己吃自己的狗粮**——把产品门禁/结算事件与 **Qoder 4-Agent 交接记录**导入同一条哈希链；将最终 `head_seq` 与 `head_hash` 写入 Git commit message 与 PPT 作外部防尾部截断锚点。
+4. **I3a 反事实交期沙盘（高性价比工程亮点）**：复用 I1 回滚沙盒提供只读 `simulate_schedule`（接 Mira 基线与软件快照），零写库风险。
+5. **底座完整履约 `01-报名提案`**：保留独立可交互的 **Mock 软件 Jira Relay（`127.0.0.1:18787`）**、一键重置竞赛沙箱脚本、4 阶段交接投影与交付效能指标，并由 QA Agent D 补充 **I4 门禁差分测试**。
 
 ---
 
@@ -81,9 +83,9 @@
     - `GET /api/projects/{key}/ledger`（分页查看最新链条）
     - `GET /api/projects/{key}/ledger/verify`（逐行重算校验，返回 `{ valid, total, head_hash, broken_seq, broken_reason }`；任意一行在 DB 被篡改后立即返回 `valid: false` 并精确指向 `broken_seq`！）
   - 提供脚本 `scripts/demo/record_meta_handoff.py`：把 `docs/deliver/01~04` 的文件 SHA-256、Git Commit SHA、测试结论摘要作为 `event_type="meta_agent_handoff"` 追加进同一条证据链，实现真正的 **Meta-DELIVER 自证闭环**。
-- **模块 3：跨专业接口影响域标注（I2-L0，`backend/services/scheme.py`）**
-  - 扩展 `SchemeReview` 增加 `affected_domains: tuple[str, ...]`（取值子集 `("electrical", "process", "software")`）与 `interface_changes: tuple[str, ...]`；
-  - 扩展 `compare_notes` 提示词与解析器，抽取受影响专业与关键接口变化；**LLM 失败/离线兜底时保持 fail-closed，返回全三方并沿用既有 `_clear_votes` 安全逻辑**；将 `affected_domains` 与 `interface_changes` 写入 `scheme_review` 审计 `meta` 供前端展示。
+- **模块 3：跨专业接口影响域标注与提交前矛盾拦截（I2-L0 + L1，`backend/services/scheme.py`）**
+  - **L0 影响域标注**：扩展 `SchemeReview` 的 `affected_domains` 与 `interface_changes`，在方案变更重签审计与详情中提示重点复核专业，LLM 失败保持 fail-closed 并保留既有三方全清规则；
+  - **L1 提交前接口矛盾拦截**：在发起/锁定方案确认（`apply_action(submit)` 或对应校验入口）前，检测同一方案文本内部是否存在互相矛盾的接口描述（如电平/协议/IO 极性自相矛盾）；命中冲突时返回结构化 409 错误（含冲突点列表）标红阻止提交会签；LLM 不可用时对结构化矛盾做确定性兜底提示或不放宽原有门禁。
 - **模块 4：反事实交期沙盘只读工具（I3a，`backend/services/delivery_sim.py` + `agent_tools.py`）**
   - 复用 I1 回滚沙盒，提供只读接口 `POST /api/projects/{key}/simulate-schedule` 与只读 Agent 工具 `simulate_schedule`（入参：`issue_key` 或 `software_jira_key` + `shift_days` 或 `new_due_date`）；
   - 在 `SAVEPOINT` 内偏移日期 → 调 `suggest_cascade` → 算出 `target_before` / `target_after` / `delta_days` / `impacted_issues` / 建议优先提前的关键节点 → 立即回滚（零副作用，`ongoing` 模式明确返回不适用）。
@@ -187,7 +189,21 @@
 4. 产出交接文档 `mira-bundle/MET_Jira/docs/deliver/02-backend-handoff.md`，附上实测接口 JSON、迁移结果、Mock Jira 启动方式及移交给 Agent C/D 的注意事项。
 ```
 
-### 指令 3：交接给 Agent C（前端回执卡 + 证据链校验 + 交接与影响域 UI）
+### 指令 2B：Agent B 收尾补丁（在提交阶段 2 前发给当前 Agent B，补齐 PostgreSQL 结算 + I2-L1）
+
+```text
+请继续以【Agent B：后端与联调工程师】角色，在当前未提交的阶段 2 成果上做两处关键收口补丁（完成后再统一 commit 并进入 Agent C）：
+
+1. 打通 PostgreSQL 下的 I1 预演与确认结算（关键）：
+   - 核查 `02-backend-handoff.md` 中“I1 目前仅支持 SQLite、PostgreSQL 保持 fail-closed”的限制：我们本地运行环境（:8800）连接的是 Docker PostgreSQL 16（127.0.0.1:5433）。
+   - 请补齐 PostgreSQL 分支的预演隔离与确认结算：确认结算时对目标 Issue（及同项目必要记录）使用 `SELECT ... FOR UPDATE` 行锁串行化重授权、世界状态指纹复核、真实写库与 `delivery_ledger` 同事务追加（避免并发写错乱），并用本地 PostgreSQL 实测验证 I1 预演与确认全链路通过。
+2. 补上 I2-L1 方案提交前自相矛盾探测拦截（`backend/services/scheme.py`）：
+   - 在方案发起会签（submit/lock）前增加接口一致性检测：若同一方案说明内部存在互相矛盾的技术接口描述（例如前面写 24V NPN 后面写 PNP 逻辑、波特率/协议冲突等），直接返回结构化 409（含冲突字段/摘要 `conflicts`）拦截发起，不让带病方案流入会签；
+   - 保持现有 fail-closed 与三方全清安全规则不动；在 `seed_competition_sandbox.py` 可顺手说明一条矛盾示例文本供演示测试。
+3. 跑通 `.venv/bin/ruff check` 与核心单测，同步更新 `docs/deliver/02-backend-handoff.md` 后再做阶段 2 commit。
+```
+
+### 指令 3：交接给 Agent C（前端回执卡 + 证据链校验 + 交接与影响域/矛盾 UI）
 
 ```text
 请以【Agent C：前端工程师】角色承接 docs/deliver/01-prd-architecture.md（v2）和 02-backend-handoff.md，执行阶段 3 前端开发任务。
@@ -200,8 +216,9 @@
 2. 交付证据链校验卡与效能指标卡（`DeliveryLedgerCard.tsx` + `DeliveryMetricsCard.tsx`，接入项目 `Summary` 页）：
    - 点击「校验证据链」调用 `/ledger/verify`，实时展示绿盾校验通过或红警精确断裂行号 `broken_seq`，支持切换查看「产品交付记录」与「Meta-DELIVER（Qoder 多 Agent 交接）」；
    - 展示 4 项量化效能指标，`ongoing` 模式明确提示不启用交付基线风控；
-3. 问题详情页交接面板与影响域徽标（`DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 增量）：
-   - 展示 4 阶段交接状态、主动交接按钮、审计轨迹，并在方案实质变更重签时高亮受影响专业域（电气/工艺/软件）与接口变更要点；
+3. 问题详情页交接面板与影响域/矛盾徽标（`DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 增量）：
+   - 展示 4 阶段交接状态、主动交接按钮、审计轨迹；
+   - 在 `SchemeSign.tsx` 中高亮受影响专业域（L0 重点复核提示）与接口变更要点；当发起会签触发 L1 自相矛盾拦截（409 `conflicts`）时，在界面清晰标红冲突细节阻止提交；
 4. 质量硬校验（全部必须通过）：
    - 补齐 `web/src/locales/en/` 精炼英文翻译；
    - 执行 `Design Review` 审查并修正 UI 问题；
@@ -216,14 +233,14 @@
 请配合 `Superpowers`、`Chrome DevTools`（实测前端无 Console Error / 5xx）及 Qoder 内置 `/code-review`（审查 `baseline-pre-comp..HEAD`）。
 
 具体要求：
-1. 编写后端专项测试 `mira-bundle/MET_Jira/tests/backend/test_delivery_loop.py`，完整覆盖 v2 PRD 冻结的 10 类边界场景（含预演后 DB/outbox/ledger 零增量断言、门禁红卡不可确认、世界指纹漂移 409、`apply_workflow` 隔离、SQL 篡改一行 `/ledger/verify` 精准断红、Meta-DELIVER 链校验、I2-L0 fail-closed、I3a 反事实零写库、越权 403、`ongoing` 隔离与 Mock Jira 转测）。
+1. 编写后端专项测试 `mira-bundle/MET_Jira/tests/backend/test_delivery_loop.py`（及配套单测），完整覆盖 v2 PRD 冻结的 10 类边界场景（含预演后 DB/outbox/ledger 零增量、红卡不可确认、世界指纹漂移 409、`apply_workflow` 隔离、SQL 篡改一行 `/ledger/verify` 精准断红、Meta-DELIVER 链校验、I2-L0 fail-closed 与 **I2-L1 接口矛盾拦截 409**、I3a 反事实零写库、越权 403、`ongoing` 隔离与 Mock Jira 转测），同时补充 **PostgreSQL I1 结算实测** 与 **I4 门禁差分测试**（声明门禁规则矩阵，逐条生成“只违反这一条”的状态并与真实 `update_issue` / `advance` 返回码做差分校验，抓出不一致）。
 2. 编写端到端 Playwright 测试 `mira-bundle/MET_Jira/web/e2e/competition-delivery-loop.spec.ts`（空闲端口 `PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820`）。
 3. 执行【阶段 4B：回流修复闭环】：
-   - 用 `/code-review` 审查 `baseline-pre-comp..HEAD`，并用 `Chrome DevTools` 抽查本地页面；
+   - 用 `/code-review` 审查 `baseline-pre-comp..HEAD`，结合 I4 门禁差分测试发现与 `Chrome DevTools` 抽查；
    - 同步排查赛前基线遗留的 2 条测试差异（`test_help_kb.py`、`test_software_readiness.py::test_create_cannot_start_in_testing`）；
-   - 将问题清单交回 Dev 修复（独立 fix commit），再由 QA 复测至全绿！
-4. 执行 `scripts/demo/record_meta_handoff.py` 将本次 4 个 Agent 的交接文档哈希、Commit SHA 与测试结论写入交付证据链，并验证 `/ledger/verify` 全绿。
-5. 创建最终验收报告 `mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md`，记录测试汇总、回流修复前后对照、赛前 vs 赛时边界说明以及诚实的已知局限（明确哈希链为“篡改可察觉”而非物理不可改、演示为脱敏模拟数据）。
+   - 将所有真实缺陷整理为问题单交回 Dev 修复（独立 fix commit），再由 QA 复测至全绿！
+4. 执行 `scripts/demo/record_meta_handoff.py` 将本次 4 个 Agent 的交接文档哈希、Commit SHA 与测试结论写入交付证据链，验证 `/ledger/verify` 全绿，并将最终 `head_seq` 与 `head_hash` 记入交接报告与最终 commit message（防尾部截断外部锚点）。
+5. 创建最终验收报告 `mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md`，记录测试汇总、回流修复前后对照、赛前 vs 赛时边界说明以及诚实的已知局限（主动声明参考先例、哈希链为“篡改可察觉”而非物理不可改、演示为脱敏模拟数据）。
 ```
 
 ### 指令 5：调用 PPT Plugin 生成 3–5 页路演 PPT（12/3 08:30—09:15）
@@ -235,7 +252,7 @@
 3. mira-bundle/MET_Jira/docs/deliver/01-prd-architecture.md（v2「先预演，再点头，后留证」架构图）
 4. mira-bundle/MET_Jira/docs/deliver/02-backend-handoff.md、03-frontend-handoff.md、04-qa-delivery-report.md
 
-要求：严格 5 页内、少字多图，主线围绕「先预演（I1 回滚沙盒回执+世界指纹）→ 再点头（I2-L0 影响域+I3a 反事实沙盘）→ 后留证（I5 SHA-256 证据链+Meta-DELIVER）」，如实标注赛前基线、脱敏模拟数据及哈希链的诚实边界。
+要求：严格 5 页内、少字多图，**主动声明借鉴业界模式（plan/apply 预演、what-if、哈希链），不喊“机制首创”**，把创新主线锚定在**「机电软跨专业接口契约与矛盾拦截（I2-L0/L1）× 落进真实门禁的可信控制面（I1/I3a）× Meta-DELIVER 自证哈希链（I5）」**；并在尾页标注赛前基线、脱敏模拟数据、证据链末端 `head_seq`/`head_hash` 及诚实边界。
 ```
 
 ---

@@ -29,40 +29,40 @@
 
 ## 阶段二：规定开发时段（12 月 2 日 14:00 — 12 月 3 日 10:30，全程 Qoder 内置多 Agent）
 
-> **核心主需求（终版 · 先预演，再点头，后留证）**：《Mira 可信交付控制面：副作用预演回执（I1）× 跨专业影响域（I2-L0）× 反事实交期沙盘（I3a）× 防篡改交付证据链（I5 + Meta-DELIVER）》
+> **核心主需求（终版 · 查重校准）**：《Mira 可信交付控制面：机电软接口契约与矛盾拦截（I2-L0/L1）× 副作用预演回执（I1）× 反事实沙盘（I3a）× Meta-DELIVER 证据链（I5）》
 > 详细指令与 4-Agent 分工契约见 `06-Qoder多Agent开发计划.md`。
 
 ### Milestone 1：开赛建分支 & Agent A 需求升级与架构拆解（12/2 14:00—15:20）
 - [x] 拉出赛事开发分支：`git checkout -b feat/deliver-loop`（基线为 `baseline-pre-comp`）。
 - [x] **Agent A v1 初版 PRD（`2cbe741`）已产出并保留历史**。
+- [x] **Agent A v2 架构 PRD（`c086a0d`）已产出并含 `Architecture Visualization` 架构图**。
 - [ ] 向技术组报备初始项目版本（`4e63712`）与本轮主需求。
-- [ ] 在 Qoder 中喂入更新后的 `06-Qoder多Agent开发计划.md`（**指令 1B**），由 **Agent A** 配合 `Superpowers` + `Architecture Visualization` 将 `docs/deliver/01-prd-architecture.md` **增量升级至 v2**（冻结 I1 回滚沙盒与指纹、I5 `0033` 哈希链+Meta-DELIVER、I2-L0 影响域、I3a 反事实沙盘与 10 类边界用例），`git commit` 留痕。
 - [ ] 截图留存 Qoder Agent A v1→v2 升级过程记录。
 
-### Milestone 2：Agent B 预演沙盒/证据链引擎 + Mock Jira + 效能统计（12/2 15:20—18:45）
-- [ ] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`（v2），实现：
-  - [ ] I1 回滚沙盒预演器与世界状态指纹（`dry_run.py` + `agent_tools.py` + `routers/agent.py`；排除 `apply_workflow`/`apply_cascade`，门禁拦截出红卡，confirm 漂移返回 409）；
+### Milestone 2：Agent B 预演沙盒/证据链引擎 + PostgreSQL 行锁补丁 + I2-L1 矛盾拦截（12/2 15:20—18:45）
+- [ ] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`（v2）并执行**指令 2B 补丁**，实现：
+  - [ ] I1 回滚沙盒预演器与世界状态指纹（`dry_run.py` + `agent_tools.py` + `routers/agent.py`；排除 `apply_workflow`/`apply_cascade`，门禁拦截出红卡，confirm 漂移返回 409，**同时打通 SQLite 与 PostgreSQL `SELECT ... FOR UPDATE` 结算**）；
   - [ ] I5 交付证据链（Alembic `0033_delivery_ledger.py` + `ledger.py` + `/ledger/verify` + `scripts/demo/record_meta_handoff.py`；预演期间禁用写入）；
-  - [ ] I2-L0 跨专业影响域标注（扩展 `scheme.compare_notes`，保持 fail-closed 与三方全清不变量）；
+  - [ ] I2-L0 + L1 跨专业接口影响域标注与**提交前自相矛盾探测拦截**（`scheme.py`，保持 fail-closed 与三方全清不变量）；
   - [ ] I3a 只读反事实交期沙盘（`/simulate-schedule` + 只读 Agent 工具 `simulate_schedule`）；
   - [ ] 底座：`delivery_loop.py`（4 阶段投影、`advance`、`delivery-metrics`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`。
-- [ ] 跑通 `alembic upgrade head`、`ruff check` 与既有核心单测零回归，产出 `docs/deliver/02-backend-handoff.md`，截图留存并 `git commit`。
+- [ ] 跑通 `alembic upgrade head`、`ruff check`、PostgreSQL I1 实测与既有核心单测零回归，更新 `docs/deliver/02-backend-handoff.md`，截图留存并 `git commit`。
 
-### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与影响域 UI（12/2 19:30—21:30）
+### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与影响域/矛盾 UI（12/2 19:30—21:30）
 - [ ] 由 **Agent C（前端开发 Agent）** 承接 `01`（v2）与 `02` 交接文档，实现（全部懒加载）：
   - [ ] `ActionReceipt.tsx`（AI 确认卡红/绿副作用回执 + 世界状态指纹）；
   - [ ] `DeliveryLedgerCard.tsx` + `DeliveryMetricsCard.tsx`（一键校验证据链绿/红断链提示 + Meta-DELIVER 视图 + 4 项效能指标）；
-  - [ ] `DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 影响域徽标；
+  - [ ] `DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 影响域徽标与 L1 矛盾拦截 409 冲突提示；
   - [ ] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `<= 580 kB`。
 - [ ] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，调用 `Design Review` 审查并跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，截图留存并 `git commit`。
 
-### Milestone 4：Agent D 10 类边界单测 + Playwright E2E + 回流修复 + Meta 链入库（12/2 21:30—23:30，次日 07:30—08:30 收尾）
+### Milestone 4：Agent D 边界单测 + I4 门禁差分 + E2E + 回流修复 + Meta 链锚定（12/2 21:30—23:30，次日 07:30—08:30 收尾）
 - [ ] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
-  - [ ] 后端专项 `pytest`（10 类边界：回滚零副作用、红卡不可确认、世界漂移 409、`apply_workflow` 隔离、SQL 篡改一行校验断红、Meta-DELIVER 链校验、I2-L0 fail-closed、I3a 零写库、越权 403、`ongoing` 隔离与 Mock Jira 转测）；
+  - [ ] 后端专项 `pytest`（10 类边界 + PostgreSQL I1 结算 + **I2-L1 矛盾拦截 409** + **I4 门禁差分测试**）；
   - [ ] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts`）；
   - [ ] 执行 `/code-review` + `Chrome DevTools` 实测 + 排查基线 2 条遗留单测，将问题交回 Dev 修复并复测全绿；
-  - [ ] 执行 `record_meta_handoff.py` 把 4-Agent 交接记录写入证据链并校验全绿。
-- [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含回流修复前后对照、已知局限与适用条件），全绿后 `git commit` 并 push 分支备份。
+  - [ ] 执行 `record_meta_handoff.py` 把 4-Agent 交接记录写入证据链并校验全绿，记录末端 `head_seq`/`head_hash`。
+- [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含回流修复前后对照、先例声明、已知局限与适用条件），全绿后 `git commit`（附 `head_hash` 外部锚点）并 push 分支备份。
 
 ---
 
@@ -80,8 +80,8 @@
   - 录制一段 2 分钟无剪辑实操兜底视频；
   - 备好多角色浏览器窗口（PM/admin、Mock Jira 控制台、验证终端）。
 - [ ] **10:30 严格停码锁版**：
-  - `git tag final-submission && git push origin feat/deliver-loop --tags`
-  - 记录最终 Commit SHA；**10:30 后不再改动任何代码、配置或影响核心结果的内容**。
+  - `git commit -m "chore(deliver): lock final submission (ledger head_seq=<N>, head_hash=<hash>)" && git tag final-submission && git push origin feat/deliver-loop --tags`
+  - 记录最终 Commit SHA 与证据链 `head_seq`/`head_hash`；**10:30 后不再改动任何代码、配置或影响核心结果的内容**。
 
 ---
 
@@ -89,7 +89,7 @@
 
 - [ ] **10:30—11:00**：通过指定钉钉表单上传全部 6 件套材料，核对附件可正常打开。
 - [ ] **路演 5 分钟分配（对照 09 节）**：
-  - `0:00—1:00` 核心问题与目标（明确区分赛前基线与赛时主需求，不夸大模拟数据）；
-  - `1:00—3:00` 2 分钟高能可运行 Demo（三方门禁/变更重签 → Mock 软件 Jira 自动转测交接 → 不可变基线级联改期建议 → 效能指标）；
-  - `3:00—4:00` 技术实现与 Qoder 多 Agent 分工交接过程 + 测试验收结果；
-  - `4:00—5:00` 评委问答（备好 5 秒 `git diff --stat` 与测试验证命令）。
+  - `0:00—1:00` 核心问题与目标（明确区分赛前基线与赛时主需求、主动声明借鉴业界范式、锚定机电软门禁与 Meta-DELIVER 创新）；
+  - `1:00—3:00` 2 分钟高能可运行 Demo（I1 回执先红后绿 + Mock Jira → I2-L0/L1 接口矛盾拦截与影响域 → I3a 反事实沙盘 → I5 当场篡改 DB 校验断红）；
+  - `3:00—4:00` 技术实现与 Qoder 多 Agent 分工交接过程（含 I4 门禁差分 & 回流修复）+ 测试验收结果；
+  - `4:00—5:00` 评委问答（备好 5 秒 `git diff --stat` 与诚实边界速答）。
