@@ -91,14 +91,16 @@
 
 1. 【先执行 4C-WinBuild，并补一处遗漏】`web/scripts/` 下 `check-i18n.mjs`、`check-mira-theme.mjs`、`check-bundle.mjs`、`prune-old-assets.mjs` 全部 `new URL(..., import.meta.url).pathname` 用 `fileURLToPath(...)` 替换；注意 `check-bundle.mjs` 里还有两处 `assetsDir.pathname`（`join(assetsDir.pathname, name)`，读取与 stat 各一处）同样要改成 `fileURLToPath(assetsDir)`，否则 `npm run build` 在 Windows 的 `bundle:check` 仍会报 `C:\C:\...`。同时在仓库根新增 `.gitattributes`（`* text=auto eol=lf`）。在 `web/` 复测 `npm run i18n:check && npm run typecheck && npm test && npm run build`，确认入口 JS 577.6/580 kB、CSS 261.4/262 kB 不变。
 
-2. 【`backend/services/scheme.py` · `compare_notes`】当前逻辑：模型判为 `wording`，但新旧文本不是“仅句末标点不同”时，一律返回 `_FAILED_REVIEW`（`changed=True`），导致错别字、同义改写也会清空三方签核，与 PRD “措辞调整确认仍然有效”不一致。请二选一并给出结论：
-   (a) 放宽：模型判 `wording` 且 `affected_domains/interface_changes` 为空时，信任该结果、保留三方签核；仍保持 LLM 失败/异常 fail-closed；
-   (b) 保持现状，但在 `docs/deliver/04-qa-delivery-report.md` 的“诚实局限”里明确写出：为 fail-closed 安全，任何文本差异（非句末标点）都会重置三方签核，并同步更正 `01` 里的相关表述。
-   无论哪种，都补一条单测固定该行为。
+2. 【`backend/services/scheme.py` · `compare_notes`】保持现有代码逻辑不变（模型判为 wording 但新旧文本不只是句末标点差异时，按 failed 处理并清空三方签核，这是有意的 fail-closed 设计，不得放宽）。请只做文档与测试对齐，不要改动 `scheme.py`：
+   - 在 `docs/deliver/01-prd-architecture.md`（约第 346 行附近）与 `docs/deliver/02-backend-handoff.md`（第 19 行）把“可信措辞”明确定义为：模型判 wording，且新旧文本仅在句末标点（。！？）上有差异；其余任何文本差异，包括错别字和同义改写，一律按实质变更清空三方签核。
+   - 在 `docs/deliver/04-qa-delivery-report.md` 的“诚实局限”里补一条：为保证三方会签不变量，系统不信任模型对“仅措辞”的判断，错别字也会触发重签。
+   - 先检查 `tests/backend/test_scheme_confirmation.py` 是否已有覆盖该行为的单测；没有再补一条，固定“仅句末标点差异保留签核、同义改写/错别字清票”两种结果；已有则不要重复添加。
 
 3. 【文档与局限补记，仅 `docs/deliver/`】
    - `02-backend-handoff.md` 第 160–163 行：`$env:METJIRA_PYTHON = "..\.venv\Scripts\python.exe"` 路径无效（`playwright.config.ts` 先 `cd ..` 再启动解释器，相对路径会解析到 `mira-bundle\.venv`）。改为绝对路径写法：`$env:METJIRA_PYTHON = (Resolve-Path ..\.venv\Scripts\python.exe).Path`（在 `web/` 目录执行）。
    - `04-qa-delivery-report.md` 局限一节补两条：① I2-L1 为关键词/正则匹配，“由 PNP 改为 NPN”“原 9600 改为 115200 波特率”这类变更说明会被误判为自相矛盾而 409（演示请使用 `DELIVER-2` 预置文本）；② `/api/projects/{key}/ledger*` 需要项目 `admin` 权限，非管理员账号在摘要页验链卡会因 403 被隐藏，演示账号必须是项目管理员。
+
+提交规范：只提交你修改的文件，按文件名 `git add`，严禁 `git add -A` / `git add .`；不要提交 `mira-bundle/03-*.md`、`08-*.md`；提交后先 `git pull --rebase origin feat/deliver-loop` 再 `git push origin feat/deliver-loop`，不得 `--force`，不得动 `main` 与 `baseline-pre-comp`；不要重跑 `record_meta_handoff.py`（会改变 `head_seq=7` / `head_hash`）。
 
 完成后输出每项的 commit SHA 与复测结果，供我人工确认。
 ```
