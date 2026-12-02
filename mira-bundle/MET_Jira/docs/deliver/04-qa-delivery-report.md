@@ -124,3 +124,4 @@ E2E 全程监听 `console`、`pageerror` 与所有 `>=500` 响应，测试结束
 4. **测试面**：浏览器验收通过 Playwright 的 console/pageerror/response 监听与焦点断言完成，未额外使用独立 Chrome DevTools 会话逐帧检查布局。
 5. **并发**：PostgreSQL 结算测试覆盖了行锁下的重复确认，但未做多机分布式压测；SQLite 场景依赖单写者。
 6. **基线遗留的 E2E 规格漂移（非本分支引入）**：全量 Playwright 套件 28/30 通过；`portfolio.spec.ts` 断言的 `.control-summary-grid` 等选择器在当前首页实现中已不存在（基线 `baseline-pre-comp` 同样不存在），`tri-color.spec.ts` 对看板“创建”按钮的 `getByRole` 在含多列新增按钮时触发 strict mode 冲突。二者均涉及本分支未改动的页面（`Board.tsx` 在 `baseline-pre-comp..HEAD` 无差异），修复需重写过时断言，留作后续测试维护项，不影响交付闭环功能。
+7. **措辞判定失败关闭**：为保证三方会签不变量，系统不信任模型对“仅措辞”的判断；除句末标点外，任何文本差异（含错别字、同义改写）都会触发重签。

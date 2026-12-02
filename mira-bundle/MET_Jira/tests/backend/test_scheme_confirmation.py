@@ -151,6 +151,55 @@ def test_unlock_keeps_votes_until_the_note_changes(admin, monkeypatch):
     assert again.json()["scheme_locked"] is True
 
 
+def test_wording_review_only_trusts_terminal_punctuation(admin, monkeypatch):
+    ids = _ids(admin)
+    monkeypatch.setattr(
+        "backend.services.llm.chat",
+        lambda *args, **kwargs: {
+            "content": (
+                '{"changed":false,"kind":"wording","reason":"仅措辞",'
+                '"affected_domains":[],"interface_changes":[]}'
+            )
+        },
+    )
+
+    punctuation = _requirement(admin)
+    _move(admin, punctuation["key"], "方案讨论", ids)
+    _ready(admin, punctuation["key"])
+    assert admin.patch(
+        f"/api/issues/{punctuation['key']}", json={"scheme_action": "unlock"},
+    ).status_code == 200
+    assert admin.patch(
+        f"/api/issues/{punctuation['key']}",
+        json={"scheme_note": "采用原传感器，增加滤波。"},
+    ).status_code == 200
+    kept = admin.patch(
+        f"/api/issues/{punctuation['key']}", json={"scheme_action": "submit"},
+    )
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["electrical_scheme_ok"] is True
+    assert kept.json()["process_scheme_ok"] is True
+    assert kept.json()["scheme_locked"] is True
+
+    rewrite = _requirement(admin)
+    _move(admin, rewrite["key"], "方案讨论", ids)
+    _ready(admin, rewrite["key"])
+    assert admin.patch(
+        f"/api/issues/{rewrite['key']}", json={"scheme_action": "unlock"},
+    ).status_code == 200
+    assert admin.patch(
+        f"/api/issues/{rewrite['key']}",
+        json={"scheme_note": "采用原传感器，加装滤波。"},
+    ).status_code == 200
+    cleared = admin.patch(
+        f"/api/issues/{rewrite['key']}", json={"scheme_action": "submit"},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["electrical_scheme_ok"] is None
+    assert cleared.json()["process_scheme_ok"] is None
+    assert cleared.json()["scheme_locked"] is True
+
+
 def test_material_change_clears_votes_and_failure_does_too(admin, monkeypatch):
     ids = _ids(admin)
     issue = _requirement(admin)
