@@ -63,17 +63,17 @@
 ## 今晚必做 Todo List（12 月 2 日 19:00 — 23:30 · Mac & Windows 双机分工）
 
 ### Todo 1：Windows 前端构建脚本微补丁（Mac 在 Qoder 内 2 分钟执行）
-- [ ] **[Mac · Lukas 在 Qoder 执行]** 投喂 `06` 或 `08` 中的 **【指令 4C-WinBuild】**：将基线遗留的 `web/scripts/*.mjs`（`check-i18n.mjs`、`check-mira-theme.mjs`、`check-bundle.mjs`、`prune-old-assets.mjs`）4 处 `new URL(..., import.meta.url).pathname` 改为 `fileURLToPath(...)`（避免 Windows Node 生成 `\C:\...` 导致 `npm run i18n:check` 和 `npm run build` 报错），并补 `.gitattributes`（`* text=auto eol=lf`）强制双端 LF，commit 后 `git push origin feat/deliver-loop`。
+- [x] `[Win ✅]` **已由 Windows 队友在本机 Qoder 执行并经 Cursor 复核**（`2fc6e88`，含 `check-bundle.mjs` 两处 `assetsDir.pathname` 遗漏项与 `.gitattributes`；Windows 实跑 `npm run i18n:check && typecheck && test && build` 全绿）。原指令：投喂 `06` 或 `08` 中的 **【指令 4C-WinBuild】**：将基线遗留的 `web/scripts/*.mjs`（`check-i18n.mjs`、`check-mira-theme.mjs`、`check-bundle.mjs`、`prune-old-assets.mjs`）4 处 `new URL(..., import.meta.url).pathname` 改为 `fileURLToPath(...)`（避免 Windows Node 生成 `\C:\...` 导致 `npm run i18n:check` 和 `npm run build` 报错），并补 `.gitattributes`（`* text=auto eol=lf`）强制双端 LF，commit 后 `git push origin feat/deliver-loop`。
 
 ### Todo 2：Windows 同事机实机验证与只读审查（队友在 Windows 执行）
 - [ ] **[Win · 队友执行]** 拉取最新 `feat/deliver-loop`（先配 `git config core.autocrlf false`），对照 `08-人工验收与路演闭环讲解手册.md` 第三节在 Windows PowerShell 实测：
-  - [ ] 后端交付专项 `pytest` 通过（84 passed）；
-  - [ ] 前端校验与构建通过（`npm run i18n:check && npm run typecheck && npm test && npm run build`）；
-  - [ ] 启动 Mock Jira `:18787` + 本机 Mira 服务，浏览器亲测「I1 红卡拦停 → Mock 待上机验证 → 绿卡推进 → I2-L1 方案矛盾 409 → I5 证据链校验」5 步闭环；
+  - [x] `[Win ✅]` 后端交付专项 `pytest` 通过（Windows 实测 **83 passed / 2 skipped**，2 项为 POSIX 专属条件跳过，与 Mac 的 84 passed 口径差 1 项，无失败；14 项全量回归失败均为 Windows 权限/POSIX 模式断言，与交付环无关）；
+  - [x] `[Win ✅]` 前端校验与构建通过（`npm run i18n:check && npm run typecheck && npm test && npm run build`；Vitest 49 passed；入口 JS `577.6/580 kB`、CSS `261.4/262 kB`）；
+  - [x] `[Win ✅]` 启动 Mock Jira `:18787` + 本机 Mira 服务，浏览器亲测「I1 红卡拦停 → Mock 待上机验证 → 绿卡推进 → I2-L1 方案矛盾 409 → I5 证据链校验」5 步闭环全部通过（含篡改 `seq=2` 后验链 `valid=false, broken_seq=2`）；沙箱未配 LLM，I2-L0 影响域显示全量属预期；Playwright E2E 1 passed；
   - [ ] 用 Cursor 只读核查 `docs/deliver/01~04` 与关键代码，确认无误后勾选本清单标注 `[Win ✅]` 并 push。
 
 ### Todo 2B：Windows 端 Cursor 只读审查结论（2026-12-02 20:50，`feat/deliver-loop` @ `9fa30b0`）与待 Qoder 修复项
-> 以下为 Windows 机实测事实（未改任何源码），**未全部验收，上面 Todo 2 的勾选框保持未勾**，待 Todo 1 修复推送后重跑。
+> 以下为 Windows 机实测事实（未改任何源码），Todo 1 修复推送后已在 Windows 重跑并全部通过（见下方勾选）；Todo 2 仅「只读核查 `docs/deliver/01~04`」一项仍待队友与 Lukas 确认后再勾。
 
 **实测结果**
 - 交付专项后端（9 个测试文件）**67 passed、2 skipped、0 failed**；`ruff` 对今日改动文件 0 报错（27 条 E501 均在赛前基线文件）。
@@ -84,7 +84,9 @@
 - 本机 `core.autocrlf` 曾为 `true`，三个主题文件被检出为 CRLF 导致 `Mira theme drift`；转 LF 后 SHA-256 与期望值一致，确认仅为换行符问题。
 
 **待 Qoder 修复项（发给 Qoder，Cursor 不改源码）**
-- [ ] **[Mac · Lukas 在 Qoder 执行]** 投喂下方【指令 4D-Review】。
+- [x] `[Win ✅]` 【指令 4D-Review】已由 Windows 队友在本机 Qoder 执行，Cursor 逐条核对 diff 并复测：`2fc6e88`（WinBuild）、`f43f165`（`01/02/04` 定义可信措辞 + 新增 `test_wording_review_only_trusts_terminal_punctuation`，`scheme.py` 未改）、`ff29146`（`02` 绝对路径 + `04` 局限 7–9）。
+- [x] `[Win ✅]` 额外发现并修复：系统代理会让 Python 的 `NO_PROXY` 被沙箱脚本清空，种子步骤 `PATCH DELIVER-3` 报 409 `software_pending`；Qoder `7dcca59` 在 `seed_competition_sandbox.py::_configure` 保留回环 `NO_PROXY` 并新增 `test_configure_keeps_loopback_no_proxy`，Windows 无 shell 级 `NO_PROXY` 下复验通过。
+- 下方为当时发给 Qoder 的【指令 4D-Review】原文（留档）：
 
 ```text
 请以【Dev → QA】角色在当前 `feat/deliver-loop` 上处理 Windows 端 Cursor 只读审查的 3 项发现。只做最小改动，不触碰包体预算，改完每项独立 commit，最后 `git push origin feat/deliver-loop`。严禁读取或提交 `.env`、`data/`。
