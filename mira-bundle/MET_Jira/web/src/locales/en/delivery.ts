@@ -61,6 +61,8 @@ export const delivery: Record<string, string> = {
   '执行中…': 'Applying…',
   确认推进: 'Confirm advance',
   最近交接记录: 'Recent handoffs',
+  '展开全部 {n} 条': 'Show all {n}',
+  收起交接记录: 'Collapse handoffs',
   暂无交接记录: 'No handoffs yet',
   交付效能指标: 'Delivery metrics',
   '统计口径：{cohort} · 更新于 {as_of}': 'Cohort: {cohort} · Updated {as_of}',

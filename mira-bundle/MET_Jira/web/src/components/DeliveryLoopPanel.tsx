@@ -57,32 +57,54 @@ export function isSyncOnlyResult(
 }
 
 function Stage({ stage, index, current }: { stage: DeliveryLoopStage; index: number; current: boolean }) {
+  const [open, setOpen] = useState(false)
+  const owner = [
+    stage.owner_role && tServer(stage.owner_role),
+    stage.owner_name,
+  ].filter(Boolean).join(' · ')
+  const primary = stage.blockers[0] ?? stage.evidence[0]
+  const summary = [
+    owner && t('责任方：{owner}', { owner }),
+    primary && tServer(primary),
+    stage.status === 'not_applicable' && t('此阶段不适用于当前项目模式。'),
+  ].filter(Boolean).join(' · ')
+  const expandable = stage.evidence.length > 0
   return (
     <div
       className={`delivery-stage${current ? ' current' : ''}`}
       style={stage.status === 'not_applicable' ? { opacity: 0.68 } : undefined}
       data-testid={`delivery-stage-${stage.id}`}
+      onClick={expandable ? () => setOpen((value) => !value) : undefined}
     >
-      <div className="delivery-stage-head">
-        <span className="delivery-stage-index">{index + 1}</span>
-        <b>{tServer(stage.title)}</b>
-        <span className={`badge ${STATUS_TONES[stage.status]}`}>{t(STATUS_LABELS[stage.status])}</span>
-      </div>
-      {(stage.owner_role || stage.owner_name) && (
-        <div className="tiny faint">
-          {t('责任方：{owner}', {
-            owner: [stage.owner_role && tServer(stage.owner_role), stage.owner_name].filter(Boolean).join(' · '),
-          })}
-        </div>
-      )}
-      {stage.evidence.length > 0 && (
-        <ul className="delivery-stage-evidence">
+      <button
+        type="button"
+        className="delivery-stage-toggle"
+        aria-expanded={expandable ? open : undefined}
+        aria-controls={expandable ? `delivery-evidence-${stage.id}` : undefined}
+      >
+        <span className="delivery-stage-head">
+          <span className="delivery-stage-index">{index + 1}</span>
+          <b title={tServer(stage.title)}>{tServer(stage.title)}</b>
+          <span className={`badge ${STATUS_TONES[stage.status]}`}>{t(STATUS_LABELS[stage.status])}</span>
+        </span>
+        {summary && (
+          <span className="delivery-stage-summary tiny faint" title={summary}>
+            <span className="delivery-stage-summary-text">{summary}</span>
+            {expandable && <span aria-hidden="true">{open ? '▴' : '▾'}</span>}
+          </span>
+        )}
+      </button>
+      {open && expandable && (
+        <ul
+          id={`delivery-evidence-${stage.id}`}
+          className="delivery-stage-evidence"
+          onClick={(entry) => entry.stopPropagation()}
+        >
           {stage.evidence.map((item) => (
             <li key={item}>{tServer(item)}</li>
           ))}
         </ul>
       )}
-      {stage.status === 'not_applicable' && <div className="tiny faint">{t('此阶段不适用于当前项目模式。')}</div>}
     </div>
   )
 }
@@ -99,6 +121,7 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [historyOpen, setHistoryOpen] = useState(false)
   const previewRef = useRef<HTMLDivElement>(null)
   const forbidden = query.error instanceof ApiError && query.error.status === 403
 
@@ -179,20 +202,35 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
 
   return (
     <div className="card card-pad col" data-testid="delivery-loop">
-      <div className="row wrap" style={{ alignItems: 'flex-start', gap: 10 }}>
-        <div>
-          <h3 style={{ margin: 0, fontSize: 15 }}>{t('交付闭环')}</h3>
-          <div className="small faint">
-            {t('四阶段推进 · 每次推进先预演副作用并绑定世界指纹')}
-          </div>
+      <div className="row wrap">
+        <h3 style={{ margin: 0, fontSize: 15 }}>
+          {t('交付闭环')}{' '}
+          <span
+            className="badge"
+            style={{ height: 15, padding: '0 5px', fontSize: 10, borderRadius: '50%' }}
+            title={t('四阶段推进 · 每次推进先预演副作用并绑定世界指纹')}
+            aria-label={t('四阶段推进 · 每次推进先预演副作用并绑定世界指纹')}
+          >
+            ?
+          </span>
+        </h3>
+        <span className="spacer" />
+        <div className="row">
+          <span className="pill">
+            {t('当前阶段：{stage}', {
+              stage: data.current_stage
+                ? tServer(data.stages.find((row) => row.id === data.current_stage)?.title ?? '已完成')
+                : t('已完成'),
+            })}
+          </span>
+          {data.stages
+            .filter((stage) => stage.next_action?.href)
+            .map((stage) => (
+              <Link key={stage.id} className="small" to={stage.next_action!.href!}>
+                {tServer(stage.next_action!.label)}
+              </Link>
+            ))}
         </div>
-        <span className="pill" style={{ marginLeft: 'auto' }}>
-          {t('当前阶段：{stage}', {
-            stage: data.current_stage
-              ? tServer(data.stages.find((row) => row.id === data.current_stage)?.title ?? '已完成')
-              : t('已完成'),
-          })}
-        </span>
       </div>
 
       <div className="delivery-stages">
@@ -201,34 +239,32 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
         ))}
       </div>
 
-      {data.stages
-        .filter((stage) => stage.next_action)
-        .map((stage) => {
-          const next = stage.next_action!
-          return (
-            <div className="row wrap" key={stage.id}>
-              {next.href ? (
-                <Link className="btn sm" to={next.href}>
-                  {tServer(next.label)}
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="btn sm primary"
-                  disabled={!next.allowed || busy !== ''}
-                  title={next.reason ? tServer(next.reason.message) : undefined}
-                  onClick={() => runPreview(next)}
-                  data-testid={`delivery-advance-${stage.id}`}
-                >
-                  {busy === next.action ? t('预演中…') : tServer(next.label)}
-                </button>
-              )}
-              {next.reason && !next.allowed && (
-                <span className="small faint">{tServer(next.reason.message)}</span>
-              )}
-            </div>
-          )
-        })}
+      {data.stages.some((stage) => stage.next_action && !stage.next_action.href) && (
+        <div className="row wrap">
+          {data.stages
+            .filter((stage) => stage.next_action && !stage.next_action.href)
+            .map((stage) => {
+              const next = stage.next_action!
+              return (
+                <span className="row" key={stage.id}>
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    disabled={!next.allowed || busy !== ''}
+                    title={next.reason ? tServer(next.reason.message) : undefined}
+                    onClick={() => runPreview(next)}
+                    data-testid={`delivery-advance-${stage.id}`}
+                  >
+                    {busy === next.action ? t('预演中…') : tServer(next.label)}
+                  </button>
+                  {next.reason && !next.allowed && (
+                    <span className="small faint">{tServer(next.reason.message)}</span>
+                  )}
+                </span>
+              )
+            })}
+        </div>
+      )}
 
       {error && (
         <div className="callout danger" role="alert">
@@ -285,11 +321,30 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
       )}
 
       <div style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-        <h4 style={{ margin: '0 0 6px', fontSize: 13 }}>{t('最近交接记录')}</h4>
+        <div className="row">
+          <h4 style={{ margin: 0, fontSize: 13 }}>{t('最近交接记录')}</h4>
+          <span className="spacer" />
+          {data.recent_handoffs.length > 1 && (
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => setHistoryOpen((value) => !value)}
+            >
+              {historyOpen
+                ? t('收起交接记录')
+                : t('展开全部 {n} 条', { n: data.recent_handoffs.length })}
+            </button>
+          )}
+        </div>
         {data.recent_handoffs.length === 0 && <div className="small faint">{t('暂无交接记录')}</div>}
         <div className="col" style={{ gap: 6 }}>
-          {data.recent_handoffs.map((event) => (
-            <div className="row" key={`${event.source}-${event.id}`} style={{ alignItems: 'flex-start' }}>
+          {data.recent_handoffs.map((event, index) => (
+            <div
+              className="row delivery-history-row"
+              key={`${event.source}-${event.id}`}
+              hidden={!historyOpen && index > 0}
+              style={{ alignItems: 'flex-start' }}
+            >
               <span
                 aria-hidden="true"
                 style={{ flex: 'none', width: 7, height: 7, marginTop: 6, borderRadius: '50%', background: 'var(--accent)' }}
