@@ -132,7 +132,7 @@
 | 阶段 2（已完成） | **Agent B** | 按 `Superpowers` TDD 实现 I1（含 PG 行锁结算）/I5/I2-L0/I2-L1/I3a + `0033` + `delivery_loop` + Mock Jira + 沙箱 + Meta 脚本 | `docs/deliver/02-backend-handoff.md` | `aea8304` |
 | 阶段 3（已完成） | **Agent C** | 实现懒加载 `ActionReceipt`、`DeliveryLedgerCard`、`DeliveryLoopPanel`、`DeliveryMetricsCard` 与影响域/L1 冲突 UI，过 `Design Review` 与四道门 | `docs/deliver/03-frontend-handoff.md` | `05defa3` |
 | 阶段 4A（已完成） | **Agent D** | 边界单测（15）+ I4 门禁差分（12）+ PG I1 结算 + E2E + 验收报告 | `docs/deliver/04-qa-delivery-report.md` | `e1340fa`、`d1a3100` |
-| 阶段 4B（核心已完成 · 余 Windows 兼容收尾） | **Dev → Agent D** | 已完成 3 处缓存联动、`sync_only`、403 隐藏、`ongoing` 挂载、翻译与基线修复并锚定 Meta-DELIVER（`head_seq=7`）；**余 Windows 脚本兼容补丁**（`seed_competition_sandbox.py` / `record_meta_handoff.py`）+ `/code-review` 截图 | `04-qa-delivery-report.md`（同步更新） | `3d6c7f0`、`897ca3c`（核心已推送）；待补 Windows fix |
+| 阶段 4B（核心 + Windows 脚本兼容已完成 · 余 E2E 启动器与 `/code-review` 截图） | **Dev → Agent D** | 已完成 3 处缓存联动、`sync_only`、403 隐藏、`ongoing` 挂载、翻译与基线修复并锚定 Meta-DELIVER（`head_seq=7`）；Windows 双平台锁/路径校验已补（`seed_competition_sandbox.py` / `record_meta_handoff.py`，3 项单测 + 无 `.env` 冒烟）；余 `playwright.config.ts` 的 `python3` 平台选择、`02` Windows 说明与 `/code-review` 截图 | `04-qa-delivery-report.md`（已同步） | `3d6c7f0`、`897ca3c`、`90e3f09`、`d82648a` |
 
 ---
 
@@ -229,7 +229,7 @@
 
 ### 指令 4：交接给 Agent D（10 类边界单测 + Playwright E2E + 回流修复 + Meta-DELIVER 写入 · **主体已完成 `3d6c7f0`/`e1340fa`/`897ca3c`/`d1a3100`**）
 
-> **当前进展同步（2026-12-02 18:00）**：Agent D 已完成 10 类边界单测（15 项）+ I4 门禁差分（12 项）+ PG 16 结算实测 + 全量后端回归（396 passed）+ Playwright E2E（`competition-delivery-loop.spec.ts` 5.8s）+ 阶段 4B 核心回流修复（`3d6c7f0`）+ Meta-DELIVER 入链（`897ca3c`，`head_seq=7`，`head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）。
+> **当前进展同步（2026-12-02 18:00 / 4B-Win 增补）**：Agent D 已完成 10 类边界单测（15 项）+ I4 门禁差分（12 项）+ PG 16 结算实测 + 全量后端回归（399 passed）+ Playwright E2E（`competition-delivery-loop.spec.ts` 5.8s）+ 阶段 4B 核心回流修复（`3d6c7f0`）+ Meta-DELIVER 入链（`897ca3c`，`head_seq=7`，`head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）+ Windows 脚本兼容（`90e3f09`，3 项非 POSIX 单测；`d82648a` 补 PowerShell 示例）。余：E2E 启动器平台选择、`02` Windows 说明、`/code-review` 截图。
 > **如已跑完上述阶段，请勿重复重做指令 4，直接投喂下方「指令 4B-Win」补齐 Windows 兼容与 `/code-review` 收尾即可。**
 
 ```text
@@ -253,6 +253,8 @@
 ```
 
 ### 指令 4B-Win：阶段 4B 尾项收口（Windows 脚本兼容 + `/code-review` + 截图留存 · 现在执行）
+
+> **4B-Win 进展（2026-12-02）**：两份 demo 脚本的双平台锁与路径校验已完成并复测（`90e3f09`；新增 `tests/backend/test_demo_scripts_windows.py` 3 项，全量 399 passed；无 `.env` scratch 冒烟 seed 通过，UTF-8 manifest 0600 / run 目录 0700）。`04-qa-delivery-report.md` 已补 2.4 与 PowerShell `.venv\Scripts\python.exe` 示例（`d82648a`）。**未完成**：`web/playwright.config.ts` 的 `python3` → 平台自适应（`METJIRA_PYTHON`）、`02-backend-handoff.md` Windows 说明、`/code-review` 审查与截图留存、Windows 实机复测。
 
 ```text
 请继续完成阶段 4B 收尾闭环（在当前 `feat/deliver-loop` 最新提交 `d1a3100` 之上做精准增量修复，不要改坏已通过的门禁与前端包体预算）：
@@ -289,12 +291,12 @@
 ## 五、全套验收标准（Definition of Done）
 
 - [x] `docs/deliver/01~04` 四份交接文档齐全（含 v1→v2 演进记录与阶段 4B 核心回流修复闭环）；
-- [ ] Qoder 多 Agent 分工、4 个 Plugin 调用与 `/code-review` 关键截图已留存（含 Windows 兼容尾项 fix）；
-- [x] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现（macOS/Linux 已验证，待补 Windows 锁兼容）；
+- [ ] Qoder 多 Agent 分工、4 个 Plugin 调用与 `/code-review` 关键截图已留存（Windows 脚本 fix 已入 `90e3f09`，截图与 E2E 启动器尾项待补）；
+- [x] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现（macOS/Linux 已验证；Windows 兼容补丁已入 `90e3f09`，Windows 实机尚未运行）；
 - [x] 后端 `ruff check` 0 报错、`test_delivery_loop.py`（15 项）+ `test_delivery_gate_matrix.py`（12 项）+ PG 16 I1 结算全绿（全量回归 396 passed）；
 - [x] 前端 `i18n:check` / `typecheck` / `vitest`（49 项）/ `build`（`577.6/580 kB`）全绿；
 - [x] Playwright E2E `competition-delivery-loop.spec.ts` 全绿（5.8s，0 console error / 5xx）；
 - [x] Meta-DELIVER 证据链已入链并校验通过（`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）；
-- [ ] Windows 脚本兼容补丁合入并复测 + `PPT` Plugin 生成 3–5 页路演 PPT；
+- [ ] Windows 尾项收口（`playwright.config.ts` python 选择、`02` Windows 说明、Windows 实机复测）+ `PPT` Plugin 生成 3–5 页路演 PPT；
 - [ ] 现场可 30 秒演示「确认卡先红后绿」+「手改 DB 一行证据链当场断红」；
 - [x] 所有改动集中在 `feat/deliver-loop` 分支，与 `baseline-pre-comp` 差异清晰可核验。
