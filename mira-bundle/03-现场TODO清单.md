@@ -23,7 +23,7 @@
    - 唯一赛事分支：`feat/deliver-loop`；严禁触碰 `main` 与赛前基线标签 `baseline-pre-comp`（锁定在 `4e63712`）；**12/3 10:30 准时停码打标 `final-submission`**。
 4. **Windows ↔ Mac 兼容铁律**：
    - **Windows 必做第 1 步**：执行 `git config core.autocrlf false`（保持工作区 `LF` 换行！否则 Windows 自动转 `CRLF` 会导致前端 `check-mira-theme.mjs` 上游文件 SHA-256 校验失败并污染 diff）；若克隆时已转成 CRLF，执行 `git checkout -- .` 恢复。
-   - **解释器与回环代理**：Mac 用 `.venv/bin/python`，Windows PowerShell 用 `.venv\Scripts\python.exe`（跑 Playwright E2E 时设 `$env:METJIRA_PYTHON = "..\.venv\Scripts\python.exe"`）；联调本地 Mock Jira 时设置 `NO_PROXY=127.0.0.1,localhost`。
+   - **解释器与回环代理**：Mac 用 `.venv/bin/python`，Windows PowerShell 用 `.venv\Scripts\python.exe`（跑 Playwright E2E 时在 `web/` 目录设 `$env:METJIRA_PYTHON = (Resolve-Path ..\.venv\Scripts\python.exe).Path`，**必须是绝对路径**：`playwright.config.ts` 会先 `cd ..` 再启动解释器，相对路径 `..\.venv\...` 会找不到）；联调本地 Mock Jira 时设置 `NO_PROXY=127.0.0.1,localhost`。
 5. **严防密钥与本地脏文件入库**：
    - 严禁读取或提交 `.env`、`data/`、`*.sqlite*`、任何个人 API Key，以及本地二进制模板 `mira-bundle/挑战赛-16-9-选手路演PPT模版.pptx`。
 
@@ -71,6 +71,37 @@
   - [ ] 前端校验与构建通过（`npm run i18n:check && npm run typecheck && npm test && npm run build`）；
   - [ ] 启动 Mock Jira `:18787` + 本机 Mira 服务，浏览器亲测「I1 红卡拦停 → Mock 待上机验证 → 绿卡推进 → I2-L1 方案矛盾 409 → I5 证据链校验」5 步闭环；
   - [ ] 用 Cursor 只读核查 `docs/deliver/01~04` 与关键代码，确认无误后勾选本清单标注 `[Win ✅]` 并 push。
+
+### Todo 2B：Windows 端 Cursor 只读审查结论（2026-12-02 20:50，`feat/deliver-loop` @ `9fa30b0`）与待 Qoder 修复项
+> 以下为 Windows 机实测事实（未改任何源码），**未全部验收，上面 Todo 2 的勾选框保持未勾**，待 Todo 1 修复推送后重跑。
+
+**实测结果**
+- 交付专项后端（9 个测试文件）**67 passed、2 skipped、0 failed**；`ruff` 对今日改动文件 0 报错（27 条 E501 均在赛前基线文件）。
+- 全量后端回归 387 passed / 14 failed：14 项均为 Windows 专属（`0o700`/`0o600` 权限断言、`data/avatars|imports|attachments` 目录创建被拒，涉及 `test_avatar`、`test_excel`、`test_project_purge`、`test_edge_topology` 等），`storage.py` 等不在今日 diff，**与交付环无关**，Mac 端不受影响。
+- 前端：`typecheck` ✅、Vitest 49 passed ✅；`vite build` ✅，入口 JS 577.6/580 kB、全站 CSS 261.4/262 kB ✅；`i18n:check` 与 `npm run build` 整条命令在 Windows 仍报 `E:\E:\...`（等 Todo 1）；用临时修补脚本验证 i18n 为 107 文件/3005 条通过。
+- Playwright E2E `competition-delivery-loop.spec.ts`：1 passed（17.3s），**须用绝对路径设置 `METJIRA_PYTHON`**。
+- PG 16 结算测试：Windows 机无 `127.0.0.1:5433`，未跑，以 Mac 结果为准。
+- 本机 `core.autocrlf` 曾为 `true`，三个主题文件被检出为 CRLF 导致 `Mira theme drift`；转 LF 后 SHA-256 与期望值一致，确认仅为换行符问题。
+
+**待 Qoder 修复项（发给 Qoder，Cursor 不改源码）**
+- [ ] **[Mac · Lukas 在 Qoder 执行]** 投喂下方【指令 4D-Review】。
+
+```text
+请以【Dev → QA】角色在当前 `feat/deliver-loop` 上处理 Windows 端 Cursor 只读审查的 3 项发现。只做最小改动，不触碰包体预算，改完每项独立 commit，最后 `git push origin feat/deliver-loop`。严禁读取或提交 `.env`、`data/`。
+
+1. 【先执行 4C-WinBuild，并补一处遗漏】`web/scripts/` 下 `check-i18n.mjs`、`check-mira-theme.mjs`、`check-bundle.mjs`、`prune-old-assets.mjs` 全部 `new URL(..., import.meta.url).pathname` 用 `fileURLToPath(...)` 替换；注意 `check-bundle.mjs` 里还有两处 `assetsDir.pathname`（`join(assetsDir.pathname, name)`，读取与 stat 各一处）同样要改成 `fileURLToPath(assetsDir)`，否则 `npm run build` 在 Windows 的 `bundle:check` 仍会报 `C:\C:\...`。同时在仓库根新增 `.gitattributes`（`* text=auto eol=lf`）。在 `web/` 复测 `npm run i18n:check && npm run typecheck && npm test && npm run build`，确认入口 JS 577.6/580 kB、CSS 261.4/262 kB 不变。
+
+2. 【`backend/services/scheme.py` · `compare_notes`】当前逻辑：模型判为 `wording`，但新旧文本不是“仅句末标点不同”时，一律返回 `_FAILED_REVIEW`（`changed=True`），导致错别字、同义改写也会清空三方签核，与 PRD “措辞调整确认仍然有效”不一致。请二选一并给出结论：
+   (a) 放宽：模型判 `wording` 且 `affected_domains/interface_changes` 为空时，信任该结果、保留三方签核；仍保持 LLM 失败/异常 fail-closed；
+   (b) 保持现状，但在 `docs/deliver/04-qa-delivery-report.md` 的“诚实局限”里明确写出：为 fail-closed 安全，任何文本差异（非句末标点）都会重置三方签核，并同步更正 `01` 里的相关表述。
+   无论哪种，都补一条单测固定该行为。
+
+3. 【文档与局限补记，仅 `docs/deliver/`】
+   - `02-backend-handoff.md` 第 160–163 行：`$env:METJIRA_PYTHON = "..\.venv\Scripts\python.exe"` 路径无效（`playwright.config.ts` 先 `cd ..` 再启动解释器，相对路径会解析到 `mira-bundle\.venv`）。改为绝对路径写法：`$env:METJIRA_PYTHON = (Resolve-Path ..\.venv\Scripts\python.exe).Path`（在 `web/` 目录执行）。
+   - `04-qa-delivery-report.md` 局限一节补两条：① I2-L1 为关键词/正则匹配，“由 PNP 改为 NPN”“原 9600 改为 115200 波特率”这类变更说明会被误判为自相矛盾而 409（演示请使用 `DELIVER-2` 预置文本）；② `/api/projects/{key}/ledger*` 需要项目 `admin` 权限，非管理员账号在摘要页验链卡会因 403 被隐藏，演示账号必须是项目管理员。
+
+完成后输出每项的 commit SHA 与复测结果，供我人工确认。
+```
 
 ### Todo 3：过程截图归档 + Qoder `PPT` Plugin 生成路演 PPT（Mac 主演机执行）
 - [ ] **[Mac · Lukas 执行]** 确认初始版本报备（`4e63712`）与外部模型 API 官方口径（若限海外 API，在 `/settings/llm` 5 秒切本地 Ollama `qwen2.5:14b`）。
