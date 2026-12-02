@@ -29,37 +29,39 @@
 
 ## 阶段二：规定开发时段（12 月 2 日 14:00 — 12 月 3 日 10:30，全程 Qoder 内置多 Agent）
 
-> **核心主需求（Epic v2 · 方向 1 升级版）**：《为 Mira 软硬件协同研发平台构建「耦合交付沙盘：变更冲击波推演 × 帕累托恢复求解器 × 契约漂移门禁」》
+> **核心主需求（终版 · 先预演，再点头，后留证）**：《Mira 可信交付控制面：副作用预演回执（I1）× 跨专业影响域（I2-L0）× 反事实交期沙盘（I3a）× 防篡改交付证据链（I5 + Meta-DELIVER）》
 > 详细指令与 4-Agent 分工契约见 `06-Qoder多Agent开发计划.md`。
 
-### Milestone 1：开赛建分支 & Agent A 需求升级与架构拆解（12/2 14:00—15:10）
+### Milestone 1：开赛建分支 & Agent A 需求升级与架构拆解（12/2 14:00—15:20）
 - [x] 拉出赛事开发分支：`git checkout -b feat/deliver-loop`（基线为 `baseline-pre-comp`）。
 - [x] **Agent A v1 初版 PRD（`2cbe741`）已产出并保留历史**。
-- [ ] 向技术组报备初始项目版本（`4e63712`）与升级后主需求。
-- [ ] 在 Qoder 中喂入更新后的 `06-Qoder多Agent开发计划.md`（**指令 1B**），由 **Agent A** 配合 `Superpowers` + `Architecture Visualization` 将 `docs/deliver/01-prd-architecture.md` **增量升级至 v2**（补充耦合图、`Contract Drift`、`delivery-simulate` / `delivery-recover` 契约与 10 类边界用例），`git commit` 留痕。
+- [ ] 向技术组报备初始项目版本（`4e63712`）与本轮主需求。
+- [ ] 在 Qoder 中喂入更新后的 `06-Qoder多Agent开发计划.md`（**指令 1B**），由 **Agent A** 配合 `Superpowers` + `Architecture Visualization` 将 `docs/deliver/01-prd-architecture.md` **增量升级至 v2**（冻结 I1 回滚沙盒与指纹、I5 `0033` 哈希链+Meta-DELIVER、I2-L0 影响域、I3a 反事实沙盘与 10 类边界用例），`git commit` 留痕。
 - [ ] 截图留存 Qoder Agent A v1→v2 升级过程记录。
 
-### Milestone 2：Agent B 耦合交付图/求解器引擎 + Mock Jira + 效能统计（12/2 15:10—18:45）
+### Milestone 2：Agent B 预演沙盒/证据链引擎 + Mock Jira + 效能统计（12/2 15:20—18:45）
 - [ ] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`（v2），实现：
-  - [ ] `backend/services/delivery_graph.py` & `delivery_loop.py`（三层耦合图、`Contract Drift` 契约漂移比对、反事实推演 `delivery-simulate`（不写库 + 离线可用）、3 方案帕累托恢复求解器、乐观锁原子落地 `delivery-recover`、交接投影与主动动作）；
-  - [ ] `scripts/demo/mock_software_jira.py`（`/api/jira/relay?key=` + 一键「模拟协议变更/延期触发 Contract Drift」+ 一键推至「待上机验证」+ 重置）；
-  - [ ] `scripts/demo/seed_competition_sandbox.py --reset`（耦合阻塞链 + 已锁定契约指纹 + `ongoing` 剥离目标项目 + 效能样本）；
-  - [ ] `GET /api/projects/{key}/delivery-metrics`（含契约漂移拦截统计）。
-- [ ] 产出交接文档 `docs/deliver/02-backend-handoff.md`，跑通 `ruff check` 与基础接口冒烟，截图留存，`git commit`。
+  - [ ] I1 回滚沙盒预演器与世界状态指纹（`dry_run.py` + `agent_tools.py` + `routers/agent.py`；排除 `apply_workflow`/`apply_cascade`，门禁拦截出红卡，confirm 漂移返回 409）；
+  - [ ] I5 交付证据链（Alembic `0033_delivery_ledger.py` + `ledger.py` + `/ledger/verify` + `scripts/demo/record_meta_handoff.py`；预演期间禁用写入）；
+  - [ ] I2-L0 跨专业影响域标注（扩展 `scheme.compare_notes`，保持 fail-closed 与三方全清不变量）；
+  - [ ] I3a 只读反事实交期沙盘（`/simulate-schedule` + 只读 Agent 工具 `simulate_schedule`）；
+  - [ ] 底座：`delivery_loop.py`（4 阶段投影、`advance`、`delivery-metrics`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`。
+- [ ] 跑通 `alembic upgrade head`、`ruff check` 与既有核心单测零回归，产出 `docs/deliver/02-backend-handoff.md`，截图留存并 `git commit`。
 
-### Milestone 3：Agent C 前端冲击波沙盘 + 交接面板 + 效能看板（12/2 19:30—21:30）
+### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与影响域 UI（12/2 19:30—21:30）
 - [ ] 由 **Agent C（前端开发 Agent）** 承接 `01`（v2）与 `02` 交接文档，实现（全部懒加载）：
-  - [ ] `DeliveryBlastSandbox.tsx`（SVG 耦合图 + 突发变更推演高亮冲击波 + 3 套恢复方案对比与一键原子落地）；
-  - [ ] `DeliveryLoopPanel.tsx`（4 阶段交接状态 + `Contract Drift` Diff 警报 + 主动动作 + 审计轨迹）；
-  - [ ] `DeliveryMetricsCard.tsx`（4 项量化指标 + `ongoing` 隔离提示）；
+  - [ ] `ActionReceipt.tsx`（AI 确认卡红/绿副作用回执 + 世界状态指纹）；
+  - [ ] `DeliveryLedgerCard.tsx` + `DeliveryMetricsCard.tsx`（一键校验证据链绿/红断链提示 + Meta-DELIVER 视图 + 4 项效能指标）；
+  - [ ] `DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 影响域徽标；
   - [ ] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `<= 580 kB`。
-- [ ] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，调用 `Design Review` 完成 UI 审查，跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，截图留存，`git commit`。
+- [ ] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，调用 `Design Review` 审查并跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，截图留存并 `git commit`。
 
-### Milestone 4：Agent D 10 类边界单测 + Playwright E2E + 回流修复（12/2 21:30—23:30，次日 07:30—08:30 收尾）
+### Milestone 4：Agent D 10 类边界单测 + Playwright E2E + 回流修复 + Meta 链入库（12/2 21:30—23:30，次日 07:30—08:30 收尾）
 - [ ] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
-  - [ ] 后端专项 `pytest`（覆盖 10 类场景：耦合图、契约漂移检测、simulate 不写库、求解器 3 方案、recover 原子落地与拆单、并发 `stale` 冲突、越权 403、会签催办/重签、`ongoing` 隔离、指标聚合）；
+  - [ ] 后端专项 `pytest`（10 类边界：回滚零副作用、红卡不可确认、世界漂移 409、`apply_workflow` 隔离、SQL 篡改一行校验断红、Meta-DELIVER 链校验、I2-L0 fail-closed、I3a 零写库、越权 403、`ongoing` 隔离与 Mock Jira 转测）；
   - [ ] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts`）；
-  - [ ] 执行 `/code-review` + `Chrome DevTools` 实测 + 排查基线 2 条遗留单测，将问题交回 Dev 修复并复测全绿。
+  - [ ] 执行 `/code-review` + `Chrome DevTools` 实测 + 排查基线 2 条遗留单测，将问题交回 Dev 修复并复测全绿；
+  - [ ] 执行 `record_meta_handoff.py` 把 4-Agent 交接记录写入证据链并校验全绿。
 - [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含回流修复前后对照、已知局限与适用条件），全绿后 `git commit` 并 push 分支备份。
 
 ---
