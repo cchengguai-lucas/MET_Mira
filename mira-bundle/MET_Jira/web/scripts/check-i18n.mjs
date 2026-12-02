@@ -3,9 +3,10 @@
 // Usage: node scripts/check-i18n.mjs [file ...]   (defaults to all of src)
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-const ROOT = resolve(new URL('..', import.meta.url).pathname)
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const SRC = join(ROOT, 'src')
 const LOCALES = join(SRC, 'locales', 'en')
 const CJK = /[\u3400-\u9fff]/

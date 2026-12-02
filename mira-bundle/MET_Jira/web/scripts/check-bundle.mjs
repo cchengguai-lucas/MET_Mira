@@ -1,8 +1,10 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const distDir = new URL('../dist/', import.meta.url)
 const assetsDir = new URL('../dist/assets/', import.meta.url)
+const assetsDirPath = fileURLToPath(assetsDir)
 
 const html = await readFile(new URL('index.html', distDir), 'utf8')
 const referenced = new Set(
@@ -20,7 +22,7 @@ while (queue.length) {
   if (!name.endsWith('.js')) continue
   let source
   try {
-    source = await readFile(join(assetsDir.pathname, name), 'utf8')
+    source = await readFile(join(assetsDirPath, name), 'utf8')
   } catch (error) {
     if (error?.code === 'ENOENT') continue
     throw error
@@ -34,7 +36,7 @@ while (queue.length) {
 }
 
 async function bytes(name) {
-  return (await stat(join(assetsDir.pathname, name))).size
+  return (await stat(join(assetsDirPath, name))).size
 }
 
 function findCurrent(pattern) {

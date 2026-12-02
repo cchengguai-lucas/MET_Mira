@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(new URL('..', import.meta.url).pathname)
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const expected = new Map([
   ['public/trace-background.js', 'a414449b36df1d5046e7992082f748368ef4d0f279641e923e8753bdd7ff9196'],
   ['src/pages/mira-login/tokens.css', '5b200ab49f14b04b43f588e6b7ddddd178a7493372b6499237cc959b1512960b'],
