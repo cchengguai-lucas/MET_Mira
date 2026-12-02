@@ -1,6 +1,6 @@
 # Mira 参赛全流程 & 实时同步 Todo List（Mac + Windows 双端统一版）
 
-> **最后同步时间**：2026-12-02 18:50（当前最新代码提交：`feat/deliver-loop` @ `9cf857f`）
+> **最后同步时间**：2026-12-02 23:35（当前最新代码提交：`feat/deliver-loop` @ `7dcca59`；对外测试数字口径已全部统一为 `docs/deliver/04-qa-delivery-report.md`）
 > - **挑战方向**：`DELIVER / 全流程交付`
 > - **规定开发时段**：**12 月 2 日 14:00 — 12 月 3 日 10:30**（10:30 参评版本定稿 / 停码锁版，10:30—11:00 提交作品材料）
 > - **次日官方日程（DAY 02）**：08:45 入场 → 09:00—10:30 继续开发调试测试 → 10:30 定稿 → 10:30—11:00 提交材料 → **11:00—12:50 午餐/候场** → **12:50—15:50 现场 Demo 路演（5 分钟/队）** → 16:00—16:30 评分与技术复核 → 16:30—17:30 颁奖与点评
@@ -37,20 +37,21 @@
 
 ---
 
-## 阶段二：Qoder 4-Agent 核心研发与回流修复（12 月 2 日 14:00 — 18:45 · 已完成至 `9cf857f`）
+## 阶段二：Qoder 4-Agent 核心研发与回流修复（12 月 2 日 14:00 — 22:05 · 已完成至 `7dcca59`）
 
 ### Milestone 1：Agent A 架构拆解与 PRD v1→v2 升维（已完成）
 - [x] 拉出 `feat/deliver-loop`，保留 v1 初版 PRD（`2cbe741`），增量升级至 v2「先预演，再点头，后留证」架构并含 `Architecture Visualization` 架构图（`c086a0d`）。
 
 ### Milestone 2：Agent B 预演沙盒/证据链引擎 + PG 行锁 + I2-L1 矛盾拦截（已完成 `aea8304`）
-- [x] 实现 I1 回滚沙盒与世界指纹（SQLite + PostgreSQL `SELECT ... FOR UPDATE` 结算）、I5 交付证据链（Alembic `0033` + `/ledger/verify` + `record_meta_handoff.py`）、I2-L0/L1 影响域与接口矛盾 409 拦截、I3a 反事实交期沙盘、`mock_software_jira.py`、`seed_competition_sandbox.py`，产出 `docs/deliver/02-backend-handoff.md`（126 core + 11 PG passed）。
+- [x] 实现 I1 回滚沙盒与世界指纹（SQLite + PostgreSQL `SELECT ... FOR UPDATE` 结算）、I5 交付证据链（Alembic `0033` + `/ledger/verify` + `record_meta_handoff.py`）、I2-L0/L1 影响域与接口矛盾 409 拦截、I3a 反事实交期沙盘、`mock_software_jira.py`、`seed_competition_sandbox.py`，产出 `docs/deliver/02-backend-handoff.md`（Agent B 阶段自测集：13 个相关模块文件 126 passed + PG 11 passed；最终对外口径统一以阶段 4 的 `04-qa-delivery-report.md` 为准）。
 
 ### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与矛盾 UI（已完成 `05defa3`）
 - [x] 全部懒加载实现 `ActionReceipt.tsx`、`DeliveryLedgerCard.tsx`、`DeliveryMetricsCard.tsx`、`DeliveryLoopPanel.tsx`、`SchemeSign.tsx` 增量及英文翻译，产出 `docs/deliver/03-frontend-handoff.md`（入口 JS `577.6/580 kB`，全站 CSS `261.4/262 kB`）。
 
-### Milestone 4：Agent D 独立验收 + I4 门禁差分 + E2E + 多轮 4B 回流修复 + Meta 链锚定（已完成至 `9cf857f`）
-- [x] 后端交付专项 **84 passed**（10 类冻结边界 16 项 + I4 门禁差分 12 项 + PG 16 I1 结算 + Windows 脚本兼容 4 项 + 全量回归 399+ passed），`ruff check` 0 报错 `[Mac ✅]`；
-- [x] Playwright E2E `competition-delivery-loop.spec.ts` 全绿（5.8s，0 console error / 5xx）`[Mac ✅]`；
+### Milestone 4：Agent D 独立验收 + I4 门禁差分 + E2E + 多轮 4B/4D 回流修复 + Meta 链锚定（已完成至 `7dcca59`）
+- [x] 后端交付验收（统一按 `docs/deliver/04-qa-delivery-report.md` 对外主口径）：**交付闭环专项 27 项通过**（10 类冻结边界 15 项 + I4 门禁差分 12 项）、**PG 16 I1 结算 1 项通过**、**全量后端回归 396 passed, 12 skipped**、**Windows 脚本兼容 3 项通过**，`ruff check` 0 报错 `[Mac ✅]`；
+  - 锁证后双端补充实测（不混入对外主口径）：入链锁证（`e1340fa`）后 4B/4D 双端兼容回流仅增量补充防回归单测；Windows 端交付相关 10 个测试文件实测 **83 passed + 2 skipped**（2 项为 POSIX 权限位条件跳过，0 failed；14 项全量回归失败均为 Windows 权限/POSIX 模式断言，与交付环无关）；
+- [x] Playwright E2E `competition-delivery-loop.spec.ts` 全绿（5.8s，0 console error / 5xx；全量套件 28/30，2 项为基线未改动页面规格漂移）`[Mac ✅]`；
 - [x] 多轮 QA→Dev 回流修复完成：
   - [x] `3d6c7f0`：`isSyncOnlyResult` 文案、3 处前端缓存刷新、403 旧数据隐藏、`ongoing` 挂载、`SCHEDULE_*` 英文翻译、无障碍焦点、基线单测更新；
   - [x] `90e3f09` + `d82648a`：演示脚本移除顶层 `fcntl` 强依赖（Windows `msvcrt.locking`）并补 PowerShell 说明；
@@ -67,7 +68,7 @@
 
 ### Todo 2：Windows 同事机实机验证与只读审查（队友在 Windows 执行）
 - [ ] **[Win · 队友执行]** 拉取最新 `feat/deliver-loop`（先配 `git config core.autocrlf false`），对照 `08-人工验收与路演闭环讲解手册.md` 第三节在 Windows PowerShell 实测：
-  - [x] `[Win ✅]` 后端交付专项 `pytest` 通过（Windows 实测 **83 passed / 2 skipped**，2 项为 POSIX 专属条件跳过，与 Mac 的 84 passed 口径差 1 项，无失败；14 项全量回归失败均为 Windows 权限/POSIX 模式断言，与交付环无关）；
+  - [x] `[Win ✅]` 后端交付相关 10 个测试文件 `pytest` 补充实测通过（Windows 实测 **83 passed / 2 skipped**，2 项为 POSIX 专属条件跳过，0 failed；14 项全量回归失败均为 Windows 权限/POSIX 模式断言，与交付环无关；对外主口径统一以 `04` 为准）；
   - [x] `[Win ✅]` 前端校验与构建通过（`npm run i18n:check && npm run typecheck && npm test && npm run build`；Vitest 49 passed；入口 JS `577.6/580 kB`、CSS `261.4/262 kB`）；
   - [x] `[Win ✅]` 启动 Mock Jira `:18787` + 本机 Mira 服务，浏览器亲测「I1 红卡拦停 → Mock 待上机验证 → 绿卡推进 → I2-L1 方案矛盾 409 → I5 证据链校验」5 步闭环全部通过（含篡改 `seq=2` 后验链 `valid=false, broken_seq=2`）；沙箱未配 LLM，I2-L0 影响域显示全量属预期；Playwright E2E 1 passed；
   - [ ] 用 Cursor 只读核查 `docs/deliver/01~04` 与关键代码，确认无误后勾选本清单标注 `[Win ✅]` 并 push。

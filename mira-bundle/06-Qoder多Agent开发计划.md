@@ -229,7 +229,7 @@
 
 ### 指令 4：交接给 Agent D（10 类边界单测 + Playwright E2E + 回流修复 + Meta-DELIVER 写入 · **主体已完成 `3d6c7f0`/`e1340fa`/`897ca3c`/`d1a3100`**）
 
-> **当前进展同步（2026-12-02 18:00 / 4B-Win 增补）**：Agent D 已完成 10 类边界单测（15 项）+ I4 门禁差分（12 项）+ PG 16 结算实测 + 全量后端回归（399 passed）+ Playwright E2E（`competition-delivery-loop.spec.ts` 5.8s）+ 阶段 4B 核心回流修复（`3d6c7f0`）+ Meta-DELIVER 入链（`897ca3c`，`head_seq=7`，`head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）+ Windows 脚本兼容（`90e3f09`，3 项非 POSIX 单测；`d82648a` 补 PowerShell 示例）。余：E2E 启动器平台选择、`02` Windows 说明、`/code-review` 截图。
+> **当前进展同步（2026-12-02 23:35 / 对外口径统一为 `04`）**：Agent D 已完成 10 类边界单测（15 项）+ I4 门禁差分（12 项，合计 27 项）+ PG 16 I1 结算（1 项）+ 全量后端回归（396 passed, 12 skipped）+ Playwright 交付闭环 E2E（`competition-delivery-loop.spec.ts` 5.8s，全套 28/30）+ 阶段 4B 核心回流修复（`3d6c7f0`）+ Meta-DELIVER 入链（`897ca3c`，`head_seq=7`，`head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）+ Windows 脚本兼容（`90e3f09`，3 项非 POSIX 单测；`d82648a` 补 PowerShell 示例）。余：过程截图归档与 PPT 生成。
 > **如已跑完上述阶段，请勿重复重做指令 4，直接投喂下方「指令 4B-Win」补齐 Windows 兼容与 `/code-review` 收尾即可。**
 
 ```text
@@ -252,10 +252,10 @@
 5. 创建最终验收报告 `mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md`，记录测试汇总、回流修复前后对照、赛前 vs 赛时边界说明以及诚实的已知局限（主动声明参考先例、哈希链为“篡改可察觉”而非物理不可改、演示为脱敏模拟数据）。
 ```
 
-### 指令 4B-Win：阶段 4B 尾项收口（已完成 `90e3f09` / `d82648a` / `e22ba36` / `9cf857f`）
+### 指令 4B-Win & 4D-Review：双端兼容与文档局限收口（已完成 `90e3f09` → `9cf857f` → `2fc6e88` → `7dcca59`）
 
-> **4B-Win 已完成同步（2026-12-02 18:45）**：demo 脚本双平台锁、`record_meta_handoff.py` `_private()` 返回修复、`playwright.config.ts` 平台自适应 `METJIRA_PYTHON`、`delivery_advance.py` 无阻塞项 `no_op` 审计码兜底、`02`/`04` PowerShell 说明及 84 项交付单测均已合入（`9cf857f`）。
-> **仅剩基线遗留的 4 个前端 Node 构建脚本（`web/scripts/*.mjs`）在 Windows 下的 `URL.pathname` 路径问题，请直接投喂下方「指令 4C-WinBuild」（2 分钟收口），随后投喂「终版指令 5」生成路演 PPT。**
+> **双端收口已完成同步（2026-12-02 23:35）**：demo 脚本双平台锁、`record_meta_handoff.py` `_private()` 返回修复、`playwright.config.ts` 平台自适应 `METJIRA_PYTHON`、`delivery_advance.py` 无阻塞项 `no_op` 审计码兜底、`web/scripts/*.mjs` `fileURLToPath` + `.gitattributes`、`seed_competition_sandbox.py` 回环 `NO_PROXY` 保护及 `01`/`02`/`04` 文档局限补记均已合入（`9cf857f` → `2fc6e88` → `f43f165` → `ff29146` → `7dcca59`）；所有对外测试口径已统一为 `docs/deliver/04-qa-delivery-report.md`。
+> **下方「指令 4C-WinBuild」已于 `2fc6e88` 完成留档；接下来直接投喂「终版指令 5」生成路演 PPT 即可。**
 
 ### 指令 4C-WinBuild：修复 Windows 下 `npm run i18n:check` 与 `npm run build` 的 `URL.pathname` 报错 + `.gitattributes`（2 分钟收口）
 
@@ -311,9 +311,9 @@
   - 点明 **Meta-DELIVER 自证**：`01~04` 四份已提交 Git blob 原字节 SHA-256 与声明测试事实已写入同一条产品证据链（`897ca3c`）。
 
 - **第 4 页｜硬核工程验证数据与包体/双端表现（对应 30% 工程实现）**
-  - 关键实测指标卡片展示：
-    * 后端交付专项测试：**84 passed**（含 10 类冻结边界 16 项 + I4 门禁差分矩阵 12 行 + PG 16 并发结算 + Windows 锁与导入测试）；全量后端回归 **399+ passed**，`ruff check` **0 error**；
-    * 前端与端到端：**107 文件 / 3005 条 i18n 校验通过**、`tsc --noEmit` 0 错误、Vitest **49 passed**、Playwright E2E 全链路 **5.8s 通过**（全程 0 Console Error / 0 5xx）；
+  - 关键实测指标卡片展示（所有数字必须逐字取自 `docs/deliver/04-qa-delivery-report.md`，严禁混用其他统计口径）：
+    * 后端交付验收：**交付闭环专项 27 项通过**（10 类冻结边界 **15 项** + I4 门禁差分矩阵 **12 项**）、**PostgreSQL 16 I1 结算 1 项通过**、**Windows 脚本兼容 3 项通过**；全量后端回归 **396 passed, 12 skipped**，`ruff check` **0 error**；
+    * 前端与端到端：**107 文件 / 3005 条 i18n 校验通过**、`tsc --noEmit` 0 错误、Vitest **13 文件 / 49 项单测通过**、Playwright 交付闭环专项 **1 项通过（5.8s）**（全量套件 28/30，2 项为基线未改动页面规格漂移；全程 0 Console Error / 0 5xx）；
     * 严苛包体预算（全懒加载）：入口 JS **`577.6 / 580 kB`**，全站 CSS **`261.4 / 262 kB`**，零新增第三方运行时依赖；
     * 双端与容灾：支持 macOS + Windows 本地一键复现沙箱与 Mock 软件 Jira（`127.0.0.1:18787`），内置云端模型与本地 Ollama（`qwen2.5:14b`）5 秒热切换。
 
@@ -329,11 +329,12 @@
 
 - [x] `docs/deliver/01~04` 四份交接文档齐全（含 v1→v2 演进记录与阶段 4B 多轮 QA→Dev 回流修复闭环）；
 - [ ] Qoder 多 Agent 分工、4 个 Plugin 调用与 `/code-review` 关键截图已归档留存；
-- [x] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现（macOS 已全通；Windows Python 脚本/E2E 已适配至 `9cf857f`）；
-- [x] 后端 `ruff check` 0 报错、交付专项 **84 passed**（含 10 类边界 16 项 + I4 门禁差分 12 行 + PG 16 I1 结算 + Windows 兼容 4 项，全量回归 399+ passed）；
-- [x] 前端 `i18n:check` / `typecheck` / `vitest`（49 项）/ `build`（`577.6/580 kB`）全绿；
-- [x] Playwright E2E `competition-delivery-loop.spec.ts` 全绿（5.8s，0 console error / 5xx）；
+- [x] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现（macOS + Windows 双端均已实测跑通至 `7dcca59`）；
+- [x] 后端 `ruff check` 0 报错、交付验收专项 **27 项通过**（10 类边界 15 项 + I4 门禁差分 12 项）+ **PG 16 I1 结算 1 项** + **Windows 脚本兼容 3 项** + **全量回归 396 passed, 12 skipped**（对外口径统一取自 `04`；Windows 端 10 文件补充实测 83 passed + 2 skipped）；
+- [x] 前端 `i18n:check` / `typecheck` / `vitest`（13 文件 49 项）/ `build`（`577.6/580 kB`）双端全绿；
+- [x] Playwright E2E `competition-delivery-loop.spec.ts` 双端全绿（Mac 5.8s，0 console error / 5xx；全量套件 28/30）；
 - [x] Meta-DELIVER 证据链已入链并校验通过（`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）；
-- [ ] 执行【指令 4C-WinBuild】（修复基线 `web/scripts/*.mjs` Windows `fileURLToPath` + `.gitattributes`）+ Windows 同事机实测 + 【终版指令 5】生成 3–5 页路演 PPT；
+- [x] 已完成【指令 4C-WinBuild】（`2fc6e88`）+ 4D-Review 收口（`f43f165`/`ff29146`/`7dcca59`）+ Windows 同事机全链路实测；
+- [ ] 执行【终版指令 5】调用 Qoder `PPT` Plugin 生成 3–5 页路演 PPT；
 - [ ] 现场可 2 分钟内一镜到底演示「确认卡先红后绿 + 接口矛盾拦截 + 反事实推演 + 手改 DB 一行证据链当场断红」；
 - [x] 所有改动集中在 `feat/deliver-loop` 分支，与 `baseline-pre-comp` 差异清晰可核验。
