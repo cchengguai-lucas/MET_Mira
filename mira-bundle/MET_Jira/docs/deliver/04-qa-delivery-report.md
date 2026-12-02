@@ -14,6 +14,7 @@
 | PostgreSQL I1 结算恰好一次 | 本地 PG 16 容器 | 1 项通过 |
 | 全量后端回归 | 源代码副本（无 `.env`） | 396 passed, 12 skipped |
 | Playwright 端到端（红卡 → 受权同步 → 绿卡交接） | 空闲端口 18820 / Mock 18821 | 1 项通过（5.8 s） |
+| 全量 Playwright 套件 | 同上 | 28/30 通过（2 项为基线遗留规格漂移，见 7.6） |
 | 前端 i18n / 类型 / 单测 / 构建预算 | 仓库工作树 | 全部通过 |
 | 证据链校验 `/ledger/verify` | 合成沙箱 | 见第 5 节 |
 
@@ -96,7 +97,7 @@ E2E 全程监听 `console`、`pageerror` 与所有 `>=500` 响应，测试结束
 - 导入结果：`imported = 4`，链上总记录 7 条（3 条沙箱种子 + 4 条交接），`/api/projects/DELIVER/ledger/verify` 返回 `valid: true`。
 - **入链时的本报告 SHA-256**：`9e5971a557140095b300e77fbc044453f9fbce5d07e22df93332806e8f85f2af`（提交 e1340fa）。
 - **链头（导入后）**：`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`。
-- 本节链头值在入链后追加；追加不改变已入链记录的摘要与链头，最终提交信息同步记录同一组值。
+- 本节链头值在入链后追加；追加不改变已入链记录的摘要与链头，最终提交信息同步记录同一组值。后续补充的基线遗留说明同属修订内容，不影响链上摘要。
 
 ## 6. 赛前 vs 现场边界
 
@@ -118,3 +119,4 @@ E2E 全程监听 `console`、`pageerror` 与所有 `>=500` 响应，测试结束
 3. **演示数据为脱敏合成**：E2E 与沙箱中的项目、人员、Jira 单号、交期均为本地合成；Mock Relay 为内存实现，不代表真实 Jira 的字段完整性与延迟。
 4. **测试面**：浏览器验收通过 Playwright 的 console/pageerror/response 监听与焦点断言完成，未额外使用独立 Chrome DevTools 会话逐帧检查布局。
 5. **并发**：PostgreSQL 结算测试覆盖了行锁下的重复确认，但未做多机分布式压测；SQLite 场景依赖单写者。
+6. **基线遗留的 E2E 规格漂移（非本分支引入）**：全量 Playwright 套件 28/30 通过；`portfolio.spec.ts` 断言的 `.control-summary-grid` 等选择器在当前首页实现中已不存在（基线 `baseline-pre-comp` 同样不存在），`tri-color.spec.ts` 对看板“创建”按钮的 `getByRole` 在含多列新增按钮时触发 strict mode 冲突。二者均涉及本分支未改动的页面（`Board.tsx` 在 `baseline-pre-comp..HEAD` 无差异），修复需重写过时断言，留作后续测试维护项，不影响交付闭环功能。

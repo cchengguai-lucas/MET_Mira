@@ -28,6 +28,7 @@ export default defineConfig({
         METJIRA_SCHEDULER: 'false',
         METJIRA_LLM_ENABLED: 'false',
         METJIRA_DEPLOY_ENV: 'staging',
+        METJIRA_SEED_SAMPLE_PROJECT: 'true',
         METJIRA_SOFTWARE_JIRA_URL: `http://127.0.0.1:${mockPort}`,
         METJIRA_SOFTWARE_JIRA_TOKEN: mockToken,
         // httpx parses NO_PROXY entries as URL patterns; keep loopback literal.
