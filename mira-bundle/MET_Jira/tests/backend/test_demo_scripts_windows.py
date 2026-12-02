@@ -1,4 +1,8 @@
+import os
+
 import pytest
+
+POSIX = os.name == "posix"
 
 
 class FakeMsvcrt:
@@ -23,6 +27,7 @@ def test_non_posix_lock_uses_first_byte_msvcrt_locking(tmp_path, monkeypatch):
         assert fake.calls == [(handle.fileno(), fake.LK_NBLCK, 1)]
 
 
+@pytest.mark.skipif(not POSIX, reason="fcntl.flock is available on POSIX only")
 def test_posix_lock_still_uses_flock(tmp_path):
     from scripts.demo import seed_competition_sandbox as seed
 
@@ -41,6 +46,18 @@ def test_non_posix_path_checks_skip_owner_mode_but_keep_shape(tmp_path, monkeypa
     shared.mkdir()
     shared.chmod(0o755)
     assert seed.require_private_path(shared) == shared.resolve()
+
+    plain = tmp_path / "plain.txt"
+    plain.write_text("synthetic", encoding="utf-8")
+    assert seed.resolve_temp_path(plain) == plain.resolve()
+
+
+@pytest.mark.skipif(not POSIX, reason="POSIX ownership and symlink creation")
+def test_posix_path_checks_enforce_owner_mode_and_reject_symlinks(tmp_path):
+    from scripts.demo import seed_competition_sandbox as seed
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
     with pytest.raises(ValueError):
         seed.require_private_path(shared, posix=True)
 
@@ -48,7 +65,3 @@ def test_non_posix_path_checks_skip_owner_mode_but_keep_shape(tmp_path, monkeypa
     link.symlink_to(shared, target_is_directory=True)
     with pytest.raises(ValueError):
         seed.resolve_temp_path(link)
-
-    plain = tmp_path / "plain.txt"
-    plain.write_text("synthetic", encoding="utf-8")
-    assert seed.resolve_temp_path(plain) == plain.resolve()

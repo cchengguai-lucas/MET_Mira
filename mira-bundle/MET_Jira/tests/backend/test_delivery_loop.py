@@ -734,3 +734,40 @@ def test_reminder_is_single_and_deduped(admin, make_user, monkeypatch):
         reason["code"] for reason in again["reasons"]
     }
     assert len(_comments(admin, key)) == 1
+
+
+# 2b. A blocked no-op has no gaps; the denial still carries a concrete code.
+def test_noop_denial_records_code_when_gaps_are_empty(admin):
+    from types import SimpleNamespace
+
+    from backend.services import delivery_advance, ledger
+
+    key, _, actor_id = _signed(admin)
+    with session_factory()() as db:
+        issue = db.scalar(select(Issue).where(Issue.key == key))
+        actor = db.get(User, actor_id)
+        plan = SimpleNamespace(gaps=[], no_op="ALREADY_COMPLETE", target=None)
+        effects = delivery_advance._effects()
+        delivery_advance._audit(
+            db,
+            issue,
+            actor,
+            "advance_status",
+            "blocked",
+            plan,
+            effects,
+            issue.lock_version,
+            issue.status_id,
+            "0" * 64,
+        )
+        db.commit()
+        denied = db.scalar(
+            select(DeliveryLedgerEntry)
+            .where(DeliveryLedgerEntry.project_id == issue.project_id)
+            .order_by(DeliveryLedgerEntry.seq.desc())
+            .limit(1)
+        )
+        assert denied.event_type == "gate_denied"
+        assert denied.payload_json["code"] == "ALREADY_COMPLETE"
+        assert denied.payload_json["receipt_digest"] == "0" * 64
+        assert ledger.verify(db, issue.project)["valid"] is True

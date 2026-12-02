@@ -644,7 +644,9 @@ def _audit(db, issue, actor, action, outcome, plan, effects, version, source, re
                     "action": action,
                     "outcome": "denied",
                     "action_id": None,
-                    "code": meta["blocker_codes"][0],
+                    "code": meta["blocker_codes"][0]
+                    if meta["blocker_codes"]
+                    else (plan.no_op or "NO_OP"),
                     "receipt_digest": receipt_digest,
                 },
                 issue_key=issue.key,
