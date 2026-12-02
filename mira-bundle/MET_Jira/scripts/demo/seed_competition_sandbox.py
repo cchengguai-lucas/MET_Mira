@@ -297,6 +297,8 @@ def _configure(run, origin, token, password):
             "METJIRA_SOFTWARE_JIRA_URL": origin,
             "METJIRA_SOFTWARE_JIRA_TOKEN": token,
             "METJIRA_METROLOGY_XP_TOKEN": "",
+            "NO_PROXY": "127.0.0.1,localhost",
+            "no_proxy": "127.0.0.1,localhost",
         }
     )
 
