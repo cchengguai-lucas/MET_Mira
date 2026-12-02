@@ -128,10 +128,10 @@
 | 阶段 | Agent 角色 | 核心交付物 | 交接文档 | 对应 Git Commit |
 |---|---|---|---|---|
 | 阶段 1A（已完成） | **Agent A** | 初版 4 阶段投影 PRD 与安全边界冻结 | `01-prd-architecture.md` v1 | `2cbe741`（保留不删） |
-| 阶段 1B（现在执行） | **Agent A** | 增量升级 PRD 至 v2：冻结 I1 回执与指纹、I5 `0033` 哈希链+Meta-DELIVER、I2-L0 影响域、I3a 反事实沙盘与 Mock Jira 契约；验证回滚沙盒安全性 | 更新 `docs/deliver/01-prd-architecture.md`（v2） | `docs(deliver): upgrade PRD with dry-run receipt, hash ledger and counterfactual sim (Agent A)` |
-| 阶段 2 | **Agent B** | 按 `Superpowers` TDD 实现 I1/I5/I2-L0/I3a + `0033` 迁移 + `delivery_loop` + `mock_software_jira.py` + `seed_competition_sandbox.py` + `record_meta_handoff.py` | `docs/deliver/02-backend-handoff.md` | `feat(deliver): add dry-run receipt, hash ledger, impact domains and mock jira (Agent B)` |
-| 阶段 3 | **Agent C** | 实现懒加载 `ActionReceipt`、`DeliveryLedgerCard`、`DeliveryLoopPanel`、`DeliveryMetricsCard` 与影响域徽标，过 `Design Review` 与 4 项前端硬检查 | `docs/deliver/03-frontend-handoff.md` | `feat(deliver): add receipt card, ledger verifier and handoff UI (Agent C)` |
-| 阶段 4A & 4B | **Agent D → Dev → Agent D** | 10 类后端单测 + Playwright E2E + `/code-review` + `Chrome DevTools` + 回流修复闭环 + 执行 `record_meta_handoff.py` 写入 4-Agent 证据链 | `docs/deliver/04-qa-delivery-report.md` | `test(deliver): ...` + `fix(deliver): ...` |
+| 阶段 1B（已完成） | **Agent A** | 增量升级 PRD 至 v2：冻结 I1 回执与指纹、I5 `0033` 哈希链+Meta-DELIVER、I2-L0/L1、I3a 反事实沙盘与 Mock Jira 契约 | 更新 `docs/deliver/01-prd-architecture.md`（v2） | `c086a0d` |
+| 阶段 2（已完成） | **Agent B** | 按 `Superpowers` TDD 实现 I1（含 PG 行锁结算）/I5/I2-L0/I2-L1/I3a + `0033` + `delivery_loop` + Mock Jira + 沙箱 + Meta 脚本 | `docs/deliver/02-backend-handoff.md` | `aea8304` |
+| 阶段 3（已完成） | **Agent C** | 实现懒加载 `ActionReceipt`、`DeliveryLedgerCard`、`DeliveryLoopPanel`、`DeliveryMetricsCard` 与影响域/L1 冲突 UI，过 `Design Review` 与四道门 | `docs/deliver/03-frontend-handoff.md` | `05defa3` |
+| 阶段 4A & 4B（现在执行） | **Agent D → Dev → Agent D** | 边界单测 + I4 门禁差分 + Playwright E2E + `/code-review` + `Chrome DevTools` + 回流修复闭环 + `record_meta_handoff.py` 写入 4-Agent 证据链 | `docs/deliver/04-qa-delivery-report.md` | `test(deliver): ...` + `fix(deliver): ...` |
 
 ---
 
@@ -236,8 +236,12 @@
 1. 编写后端专项测试 `mira-bundle/MET_Jira/tests/backend/test_delivery_loop.py`（及配套单测），完整覆盖 v2 PRD 冻结的 10 类边界场景（含预演后 DB/outbox/ledger 零增量、红卡不可确认、世界指纹漂移 409、`apply_workflow` 隔离、SQL 篡改一行 `/ledger/verify` 精准断红、Meta-DELIVER 链校验、I2-L0 fail-closed 与 **I2-L1 接口矛盾拦截 409**、I3a 反事实零写库、越权 403、`ongoing` 隔离与 Mock Jira 转测），同时补充 **PostgreSQL I1 结算实测** 与 **I4 门禁差分测试**（声明门禁规则矩阵，逐条生成“只违反这一条”的状态并与真实 `update_issue` / `advance` 返回码做差分校验，抓出不一致）。
 2. 编写端到端 Playwright 测试 `mira-bundle/MET_Jira/web/e2e/competition-delivery-loop.spec.ts`（空闲端口 `PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820`）。
 3. 执行【阶段 4B：回流修复闭环】：
-   - 用 `/code-review` 审查 `baseline-pre-comp..HEAD`，结合 I4 门禁差分测试发现与 `Chrome DevTools` 抽查；
-   - 同步排查赛前基线遗留的 2 条测试差异（`test_help_kb.py`、`test_software_readiness.py::test_create_cannot_start_in_testing`）；
+   - 用 `/code-review` 审查 `baseline-pre-comp..HEAD`，结合 I4 门禁差分测试发现与 `Chrome DevTools` 实机浏览器抽查（含 `03-frontend-handoff.md` 留下的键盘可达性、可视布局与第 4 节选择器验证）；
+   - 重点复核并回流修复已排查到的 3 处前端缓存失效联动细节（修复时注意全站 CSS 剩余余量仅约 `0.6 kB` / `262,000 B`、入口 JS 仅约 `2.4 kB` / `580,000 B`，勿破坏包体预算）：
+     * `DeliveryLoopPanel.tsx` 失效键名 `['delivery-ledger', currentProject]` 与 `DeliveryLedgerCard.tsx` 查询键 `['ledger', projectKey]` 不一致，导致弹窗确认交接后 `Summary` 证据链不自动刷新；
+     * `IssueDetail.tsx`（`SchemeCard` 通过 `usePatchIssue` 提交方案会签后）未同步失效 `['delivery-loop', issue.key]`，导致 L0 影响域提示 `SchemeReviewNotice` 不立即显示；
+     * `AiPanel.tsx` 确认写操作后仅调 `useInvalidateIssues()`，未同步失效 `delivery-loop` / `delivery-metrics` / `ledger`；
+   - 同步排查赛前基线遗留差异（如 `test_help_kb.py`；并确认 `02-backend-handoff.md` 中 `no_op` 文案与后端实际 `"noop"` 字段一致）；
    - 将所有真实缺陷整理为问题单交回 Dev 修复（独立 fix commit），再由 QA 复测至全绿！
 4. 执行 `scripts/demo/record_meta_handoff.py` 将本次 4 个 Agent 的交接文档哈希、Commit SHA 与测试结论写入交付证据链，验证 `/ledger/verify` 全绿，并将最终 `head_seq` 与 `head_hash` 记入交接报告与最终 commit message（防尾部截断外部锚点）。
 5. 创建最终验收报告 `mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md`，记录测试汇总、回流修复前后对照、赛前 vs 赛时边界说明以及诚实的已知局限（主动声明参考先例、哈希链为“篡改可察觉”而非物理不可改、演示为脱敏模拟数据）。

@@ -39,22 +39,22 @@
 - [ ] 向技术组报备初始项目版本（`4e63712`）与本轮主需求。
 - [ ] 截图留存 Qoder Agent A v1→v2 升级过程记录。
 
-### Milestone 2：Agent B 预演沙盒/证据链引擎 + PostgreSQL 行锁补丁 + I2-L1 矛盾拦截（12/2 15:20—18:45）
-- [ ] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`（v2）并执行**指令 2B 补丁**，实现：
-  - [ ] I1 回滚沙盒预演器与世界状态指纹（`dry_run.py` + `agent_tools.py` + `routers/agent.py`；排除 `apply_workflow`/`apply_cascade`，门禁拦截出红卡，confirm 漂移返回 409，**同时打通 SQLite 与 PostgreSQL `SELECT ... FOR UPDATE` 结算**）；
-  - [ ] I5 交付证据链（Alembic `0033_delivery_ledger.py` + `ledger.py` + `/ledger/verify` + `scripts/demo/record_meta_handoff.py`；预演期间禁用写入）；
-  - [ ] I2-L0 + L1 跨专业接口影响域标注与**提交前自相矛盾探测拦截**（`scheme.py`，保持 fail-closed 与三方全清不变量）；
-  - [ ] I3a 只读反事实交期沙盘（`/simulate-schedule` + 只读 Agent 工具 `simulate_schedule`）；
-  - [ ] 底座：`delivery_loop.py`（4 阶段投影、`advance`、`delivery-metrics`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`。
-- [ ] 跑通 `alembic upgrade head`、`ruff check`、PostgreSQL I1 实测与既有核心单测零回归，更新 `docs/deliver/02-backend-handoff.md`，截图留存并 `git commit`。
+### Milestone 2：Agent B 预演沙盒/证据链引擎 + PostgreSQL 行锁补丁 + I2-L1 矛盾拦截（12/2 15:20—18:45 · 已完成 `aea8304`）
+- [x] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`（v2）并执行**指令 2B 补丁**，实现：
+  - [x] I1 回滚沙盒预演器与世界状态指纹（`dry_run.py` + `agent_tools.py` + `routers/agent.py`；排除 `apply_workflow`/`apply_cascade`，门禁拦截出红卡，confirm 漂移返回 409，**同时打通 SQLite 与 PostgreSQL `SELECT ... FOR UPDATE` 结算**）；
+  - [x] I5 交付证据链（Alembic `0033_delivery_ledger.py` + `ledger.py` + `/ledger/verify` + `scripts/demo/record_meta_handoff.py`；预演期间禁用写入）；
+  - [x] I2-L0 + L1 跨专业接口影响域标注与**提交前自相矛盾探测拦截**（`scheme.py`，保持 fail-closed 与三方全清不变量）；
+  - [x] I3a 只读反事实交期沙盘（`/simulate-schedule` + 只读 Agent 工具 `simulate_schedule`）；
+  - [x] 底座：`delivery_loop.py`（4 阶段投影、`advance`、`delivery-metrics`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`。
+- [x] 跑通 `alembic upgrade head`、`ruff check`、PostgreSQL I1 实测（11 passed）与核心单测（126 passed），产出 `docs/deliver/02-backend-handoff.md` 并提交 `aea8304`（待补截图留存）。
 
-### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与影响域/矛盾 UI（12/2 19:30—21:30）
-- [ ] 由 **Agent C（前端开发 Agent）** 承接 `01`（v2）与 `02` 交接文档，实现（全部懒加载）：
-  - [ ] `ActionReceipt.tsx`（AI 确认卡红/绿副作用回执 + 世界状态指纹）；
-  - [ ] `DeliveryLedgerCard.tsx` + `DeliveryMetricsCard.tsx`（一键校验证据链绿/红断链提示 + Meta-DELIVER 视图 + 4 项效能指标）；
-  - [ ] `DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 影响域徽标与 L1 矛盾拦截 409 冲突提示；
-  - [ ] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `<= 580 kB`。
-- [ ] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，调用 `Design Review` 审查并跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，截图留存并 `git commit`。
+### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与影响域/矛盾 UI（12/2 19:30—21:30 · 已完成 `05defa3`）
+- [x] 由 **Agent C（前端开发 Agent）** 承接 `01`（v2）与 `02` 交接文档，实现（全部懒加载）：
+  - [x] `ActionReceipt.tsx`（AI 确认卡红/绿副作用回执 + 世界状态指纹）；
+  - [x] `DeliveryLedgerCard.tsx` + `DeliveryMetricsCard.tsx`（一键校验证据链绿/红断链提示 + Meta-DELIVER 视图 + 4 项效能指标）；
+  - [x] `DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 影响域徽标与 L1 矛盾拦截 409 冲突提示；
+  - [x] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `577.6 kB <= 580 kB`、全部 CSS `261.4 kB <= 262 kB`。
+- [x] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，完成 `Design Review` 审查并跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，提交 `05defa3`（待补截图留存；真实浏览器视觉/键盘走查与 3 处查询刷新小问题转入 Milestone 4）。
 
 ### Milestone 4：Agent D 边界单测 + I4 门禁差分 + E2E + 回流修复 + Meta 链锚定（12/2 21:30—23:30，次日 07:30—08:30 收尾）
 - [ ] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
