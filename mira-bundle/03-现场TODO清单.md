@@ -1,67 +1,94 @@
-# Mira 参赛全流程 & 现场 Todo List
+# Mira 参赛全流程 & 现场 Todo List（2026-12-02 ~ 12-03 实战版）
+
+> 已对照《赛事解读（参赛者版）》03/04/05/08/09/10/11 节全面更新。
+> - **挑战方向**：`DELIVER / 全流程交付`
+> - **规定开发时段**：**12 月 2 日 14:00 — 12 月 3 日 10:30**（10:30 统一停码锁版，10:30—11:00 仅上传材料）
+> - **核心铁律**：14:00 后多 Agent 协作开发**全部在 Qoder 内使用其内置能力完成**，不得接入外部 Agent 工具承担协作开发；保留完整「任务 — 过程 — 结果」证据链。
+> - 配套文档：直接喂给 Qoder 请用 `06-Qoder多Agent开发计划.md`；人工现场逐项核对请用 `07-现场操作说明书.md`。
 
 ---
 
-## 阶段一：赛前准备（出发前在自己电脑上完成）
+## 阶段一：赛前准备（12 月 2 日 14:00 前完成）
 
-- [ ] **下载并解压打包文件**：将 `mira-competition-20261125.zip` 下载到本地电脑并解压。
-- [ ] **完成本地基线部署**：按 `04-本地部署步骤.md` 启动 PostgreSQL 16 + Mira 后端 + 前端，确认 `http://127.0.0.1:8800/api/health` 返回 200 且 `admin / MetJira123!` 能正常登录。
-- [ ] **建立清晰的 Git 基线**：在本地 `MET_Jira` 目录执行 `git init && git add . && git commit -m "chore: pre-competition baseline"`，确保后续赛事期间所有 Qoder 改动都留在独立分支（如 `feat/competition-delivery-loop`），方便评委核验提交差异。
-- [ ] **准备 LLM 可用方案（主用 + 备用）**：
-  - [ ] 主方案：准备好可用的 OpenAI 兼容 API Key（DeepSeek / 通义千问 / 赛事方模型）或验证好接口连通性。
-  - [ ] 离线兜底方案：本地安装 Ollama 并预先拉取一个 7B/14B 支持工具调用的模型（如 `qwen2.5:14b` 或 `qwen2.5:7b`），防止比赛现场断网/限流翻车。
-- [ ] **验证基础测试全绿**：在本地电脑提前跑通 `pytest -q`、`ruff check backend tests`、`cd web && npm run typecheck && npm run build`，避免现场才发现 Python/Node/Playwright 缺依赖。
-- [ ] **提前装好 Playwright 浏览器**：在 `web/` 下执行 `npx playwright install chromium`，避免现场大文件下载卡住。
-- [ ] **合规自查**：确认包内无任何公司真实数据、真实员工名录、内网 IP 与敏感密钥。
-
----
-
-## 阶段二：现场开发时段（使用 Qoder 高效推进）
-
-> 原则：**先跑通最小端到端闭环，再逐步打磨亮点；每完成一个里程碑立即 `git commit` + 跑测试。**
-
-### Milestone 1：打通环境与 LLM 适配（前 15% 时间）
-- [ ] 拉出赛事开发分支：`git checkout -b feat/competition-delivery-loop`。
-- [ ] 将 `02-技术清单.md` 提供给 Qoder，让 Qoder 先快速建立仓库上下文。
-- [ ] 若使用公网 API Key，让 Qoder 完成 `METJIRA_LLM_API_KEY` 支持并验证右侧 AI 助手与 AI 起草正常返回。
-
-### Milestone 2：落地任务 2 — 脱敏沙箱与 Mock 软件 Jira Relay（20%—40% 时间）
-- [ ] 让 Qoder 实现 `scripts/demo/mock_software_jira.py`（实现 `/api/jira/relay?key=` + 控制台/接口一键切换软件状态为 `待上机验证` 或修改截止日期）。
-- [ ] 让 Qoder 实现 `scripts/demo/seed_competition_sandbox.py`（支持 `--reset` 一键重置，自动创建模拟账号、项目、阻塞链、已发布基线、待会签需求与待联调需求）。
-- [ ] 配置 `.env` 中的 `METJIRA_SOFTWARE_JIRA_URL=http://127.0.0.1:18787` 与共享 Token，联调确认 Mira 能实时拉取 Mock Jira 快照并触发自动转测。
-- [ ] `git commit` 保存 Milestone 2。
-
-### Milestone 3：落地任务 1 — 多阶段 Agent 协同交接工作流（40%—70% 时间）
-- [ ] 让 Qoder 设计并实现多阶段交付交接编排服务与 API（串联：需求起草查重 → 三方方案门禁/变更检测 → 软件就绪自动交接 → 排期级联改期建议）。
-- [ ] 让 Qoder 实现前端交接追踪视图 / 确认卡片增强（清晰展示每个阶段的责任角色、门禁状态、下一步动作与审计记录）。
-- [ ] 让 Qoder 编写后端专项 `pytest` 用例，覆盖：
-  - [ ] 正常交接闭环
-  - [ ] 未完成三方会签被门禁拦截 + 方案实质修改后签核重置
-  - [ ] 越权用户尝试越级操作被拒绝
-  - [ ] 排期改期建议在并发修改下的 `stale` token 保护
-- [ ] 运行 `ruff check` 与 `pytest -q` 全绿，`git commit` 保存 Milestone 3。
-
-### Milestone 4：落地任务 3 — 效能观测指标与 E2E 验收（70%—90% 时间）
-- [ ] 让 Qoder 补齐交付闭环指标统计（交接耗时、AI 确认采纳率、门禁拦截次数、风险处置率）及前端展示。
-- [ ] 让 Qoder 编写并跑通全链路 Playwright E2E 脚本（`web/e2e/competition-delivery-loop.spec.ts`）。
-- [ ] 运行全量质量检查：`ruff check` + `pytest -q` + `npm run typecheck` + `npm test` + `npm run build` + Playwright E2E。
-- [ ] `git commit` 保存最终验收版本，并整理一份简短的 `git log --stat` 变更清单供评委查验。
+- [x] **下载并整理工程与文档**：`MET_Jira` 主工程、`MET_Jira-ops` 独立运维台及参赛文档已就位。
+- [x] **完成本地基线部署**：PostgreSQL 16（Docker `127.0.0.1:5433`）+ Python `.venv` + Node v22 + 前端 `web/dist` 构建完成，`http://127.0.0.1:8800/api/health` 返回 200，`admin / MetJira123!` 登录正常。
+- [x] **准备 LLM 双保险方案（主用 + 离线兜底）**：
+  - [x] 已在 Settings（`/settings/llm`）新增模型配置页，支持本地 Ollama / Google Gemini / OpenAI 兼容接口一键切换与自动适配；
+  - [x] 主用云端：Gemini API（`gemini-4-neon`，已验证 `reachable: true` + `tool_mode: native`）；
+  - [x] 离线兜底：本地 Ollama（`qwen2.5:14b`，已验证 `reachable: true` + `tool_mode: native`）。
+- [x] **生成本地演示沙箱初版数据**：`scripts/demo/seed_local_cases.py --reset` 已验证可用（4 个项目 + 5 个标杆 Case + 基线 v1 + 级联阻塞链 + 7 个多角色账号）。
+- [x] **跑通赛前基线测试并记录现状**：
+  - 前端：`i18n:check` / `typecheck` / `vitest` (33/33) / `build` (`579.9/580 kB`) 全绿；
+  - 后端：`pytest` 326 passed / 8 skipped / 2 处赛前既有失败（`test_help_kb.py` 标题文本差异、`test_software_readiness.py` 初始状态校验，已如实记录，可在赛时由 QA Agent 一并排查验证）。
+- [x] **确认 Playwright 浏览器就绪**：Chromium 已装入 `~/Library/Caches/ms-playwright/`，`e2e/login.spec.ts` 冒烟 3/3 通过（运行 E2E 时带 `PATH="../.venv/bin:$PATH"`）。
+- [ ] **打赛前基线 Git Tag**：提交赛前文档并打 `baseline-pre-comp` 标签推送 GitHub，作为开赛核验起点。
+- [ ] **在 Qoder 中打开工程并安装 4 个核心 Plugin**：`Superpowers`、`Architecture Visualization`、`Design Review`（/ `Chrome DevTools`）、`PPT`，同时确认内置 Multiagent 与 `/code-review` 可用。
+- [ ] **开赛前确认官方边界**：确认《05 节》中“参赛作品自身调用外部模型 API”的官方口径（如限海外 API，立即在 `/settings/llm` 秒切本地 Ollama 或百炼）。
 
 ---
 
-## 阶段三：路演前 30 分钟彩排与防翻车检查（最后 10% 时间）
+## 阶段二：规定开发时段（12 月 2 日 14:00 — 12 月 3 日 10:30，全程 Qoder 内置多 Agent）
 
-- [ ] **一键重置彩排**：完整执行一次沙箱重置脚本，从零走一遍 4 步演示流程，掐表控制在 3—5 分钟内。
-- [ ] **录制兜底演示视频**：用录屏软件录一段 3 分钟无剪辑全链路实操视频（万一现场网络/大屏/模型抽风，秒切视频讲解不冷场）。
-- [ ] **准备多角色浏览器窗口**：提前用普通窗口 + 无痕窗口（或不同浏览器 Profile）分别登录“PM/管理员”、“电气/研发”、“测试”账号，现场演示三方会签与交接无需频繁退出重登。
-- [ ] **准备好验证命令终端**：提前开好一个终端窗口，备好测试命令和 `git diff --stat main..HEAD`，评委追问工程真实性时 5 秒出结果。
+> **核心主需求（Epic）**：《为 Mira 软硬件研发平台构建「多阶段交付交接闭环」与可复现验证体系》
+> 详细指令与 4-Agent 分工契约见 `06-Qoder多Agent开发计划.md`。
+
+### Milestone 1：开赛建分支 & Agent A 需求分析与架构拆解（12/2 14:00—15:10）
+- [ ] 拉出赛事开发分支：`git checkout -b feat/deliver-loop`（基线为 `baseline-pre-comp`）。
+- [ ] 向技术组报备初始项目版本（Commit SHA）与本轮主需求。
+- [ ] 在 Qoder 中喂入 `02-技术清单.md` 与 `06-Qoder多Agent开发计划.md`，由 **Agent A（需求分析与架构 Agent）** 配合 `Superpowers` + `Architecture Visualization` 产出 `docs/deliver/01-prd-architecture.md`（PRD、架构/状态机图、API 契约、边界测试用例清单）。
+- [ ] 截图留存 Qoder Agent A 过程记录，`git commit -m "docs(deliver): add PRD, state machine and API contract by Agent A"`。
+
+### Milestone 2：Agent B 后端交接编排 + Mock 软件 Jira Relay + 效能统计（12/2 15:10—18:30）
+- [ ] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`，实现：
+  - [ ] `scripts/demo/mock_software_jira.py`（`/api/jira/relay?key=` + 一键将软件单推进至「待上机验证」或改截止日的控制台/API）；
+  - [ ] 多阶段交付交接编排服务与 API（串联起草查重 → 三方方案门禁/变更审查 → 软件就绪自动交接 → 排期级联改期建议，含确认卡片与审计留痕）；
+  - [ ] 交付闭环效能聚合接口（交接耗时、AI 确认采纳率、门禁拦截次数、排期风险处置率）；
+  - [ ] 联调 `.env` 中 `METJIRA_SOFTWARE_JIRA_URL=http://127.0.0.1:18787` 实测自动转测。
+- [ ] 产出交接文档 `docs/deliver/02-backend-handoff.md`，跑通 `ruff check` 与基础接口冒烟。
+- [ ] 截图留存 Qoder Agent B 记录，`git commit`。
+
+### Milestone 3：Agent C 前端交接追踪视图 & 效能观测看板（12/2 19:30—21:15）
+- [ ] 由 **Agent C（前端开发 Agent）** 承接 `01` 与 `02` 交接文档，实现：
+  - [ ] 交付交接追踪视图 / 阶段状态卡片（展示各阶段责任角色、门禁状态、下一步动作与审计记录）；
+  - [ ] 交付效能观测指标卡片（采纳率、拦截次数、交接耗时、风险处置率）；
+  - [ ] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `< 580 kB`。
+- [ ] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，调用 `Design Review` 完成 UI 审查，跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`。
+- [ ] 截图留存 Qoder Agent C 记录，`git commit`。
+
+### Milestone 4：Agent D 专项测试、Playwright E2E 与边界问题修复（12/2 21:15—23:15，次日 07:30—08:30 收尾）
+- [ ] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
+  - [ ] 后端专项 `pytest`（覆盖：正常交接闭环、三方门禁拦截 + 实质变更自动重签、非测试角色越权拒绝、排期改期 `stale` token 并发冲突、Mock Jira 自动转测）；
+  - [ ] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts`）；
+  - [ ] **如实记录发现的边界问题并交回开发 Agent 修复验证**。
+- [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含测试结果、`/code-review` 与 `Chrome DevTools` 审查记录、修复清单、已知局限与适用条件）。
+- [ ] 全套质量门禁全绿（`ruff` + `pytest` + `typecheck` + `vitest` + `i18n:check` + `build` + E2E），`git commit` 并 push 分支备份。
 
 ---
 
-## 阶段四：现场演示标准脚本（4 步讲透 DELIVER 闭环）
+## 阶段三：材料整理、彩排与锁版（12 月 3 日 08:30 — 10:30 停码）
 
-1. **开场（30s）**：一句话点明痛点（软硬件研发 Excel+群+孤立 Jira 割裂）与定位（Mira AI 全流程交付与排期风控平台），亮出 Git 基线与赛事期间 Qoder 交付清单。
-2. **演示闭环 1 — 智能建单与分诊（45s）**：在对话面板输入一段非结构化机电需求 → Agent 自动查重、拆出 Epic+子任务 → 弹出待确认卡片 → 点击确认后入库并审计留痕。
-3. **演示闭环 2 — 方案门禁与实质变更重签（45s）**：尝试把需求直接拖入“研发中”被硬门禁拦截 → 完成三方会签放行 → 修改核心方案参数 → LLM 识别实质变更并自动重置签核。
-4. **演示闭环 3 — 软硬件跨系统自动交接（45s）**：在 Mock 软件 Jira 一键推进软件至“待上机验证” → Mira 刷新快照后自动解锁测试门禁、流转至测试并生成 Outbox 通知。
-5. **演示闭环 4 — 不可变基线与级联风控 + 观测收尾（60s）**：将上游任务推迟 5 天 → 时间线与风控引擎立即算出下游级联延期与目标日影响 → 生成待 PM 确认的改期建议并安全落地 → 切到观测面板展示 AI 采纳率、门禁拦截统计与 E2E 全绿测试报告。
+- [ ] **准备提交 6 件套（严格对照 08 节）**：
+  1. 可运行 Demo（本地启动脚本 + 一键重置沙箱脚本 + Mock 软件 Jira）；
+  2. 源码与锁定版本（`baseline-pre-comp..final-submission` 变更清单）；
+  3. 3–5 页项目说明 PPT（调用 Qoder `PPT` Plugin 生成并微调）；
+  4. Qoder 工具使用记录（关键对话、执行截图、所用 Skills 说明）；
+  5. 测试结果报告（实测输出 + 如实说明已知局限与适用条件）；
+  6. DELIVER 专项证据（`docs/deliver/01~04` 多 Agent 分工与任务交接记录）。
+- [ ] **2 分钟 Demo 掐表彩排 + 录兜底视频**：
+  - 完整执行一次沙箱重置，掐表在 **2 分钟内** 跑通核心闭环；
+  - 录制一段 2 分钟无剪辑实操兜底视频；
+  - 备好多角色浏览器窗口（PM/admin、Mock Jira 控制台、验证终端）。
+- [ ] **10:30 严格停码锁版**：
+  - `git tag final-submission && git push origin feat/deliver-loop --tags`
+  - 记录最终 Commit SHA；**10:30 后不再改动任何代码、配置或影响核心结果的内容**。
+
+---
+
+## 阶段四：材料上传与 5 分钟路演（12 月 3 日 10:30 以后）
+
+- [ ] **10:30—11:00**：通过指定钉钉表单上传全部 6 件套材料，核对附件可正常打开。
+- [ ] **路演 5 分钟分配（对照 09 节）**：
+  - `0:00—1:00` 核心问题与目标（明确区分赛前基线与赛时主需求，不夸大模拟数据）；
+  - `1:00—3:00` 2 分钟高能可运行 Demo（三方门禁/变更重签 → Mock 软件 Jira 自动转测交接 → 不可变基线级联改期建议 → 效能指标）；
+  - `3:00—4:00` 技术实现与 Qoder 多 Agent 分工交接过程 + 测试验收结果；
+  - `4:00—5:00` 评委问答（备好 5 秒 `git diff --stat` 与测试验证命令）。
