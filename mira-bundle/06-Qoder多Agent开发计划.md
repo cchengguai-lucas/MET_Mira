@@ -44,57 +44,80 @@
 ## 二、本次赛事唯一核心主需求（Epic）
 
 ### 需求标题
-**为 Mira 软硬件协同研发平台构建「多阶段交付交接闭环」与可复现验证体系**
+**为 Mira 软硬件协同研发平台构建「主动式多阶段交付交接闭环（Active Handoff）」与可复现验证体系**
 
-### 业务目标
-Mira 赛前已具备单点能力（AI 起草查重、三方方案确认、软件 Jira 只读快照、不可变基线级联风险），但各环节仍相对分散，且缺少本地可交互的软件 Jira 联调中继与交付闭环观测指标。
+### 核心创新定位（评委 40 分创新性主阵地，请各 Agent 牢记）
+1. **双层 DELIVER 闭环（Meta-DELIVER）**：外层由 Qoder 内置多 Agent 分工交接交付本需求；内层交付出的功能本身是服务硬核工业软硬件研发的端到端交付闭环。
+2. **混合智能架构（反幻觉设计）**：绝不让 LLM 随意改库，而是 **LLM 负责语义判断**（方案是否实质变更、非结构化需求拆解）+ **确定性引擎负责硬门禁与关键路径级联计算** + **所有写操作经确认卡片、角色权限校验与乐观锁保护**。
+3. **主动交接而非被动看板（Active Handoff）**：交接闭环面板不能只是只读进度条，必须提供**预检与一键推进动作**（缺失签核催办、实时同步 Mock 软件 Jira 并自动触发就绪/转测交接、一键拉起级联改期建议），让演示现场肉眼可见「拦截 → 放行 → 跨系统自动交接 → 级联风控」的活闭环！
+
+### 业务目标与详细规格（4 个可验收子目标）
+Mira 赛前已具备单点能力（AI 起草查重、三方方案确认、软件 Jira 只读快照、不可变基线级联风险），但各环节相对分散，缺少统一的主动交接编排、本地可交互的软件 Jira 联调中继与交付闭环观测指标。
 本次需求在**不破坏既有数据模型和业务不变量**的前提下，完成以下 **4 个可验收子目标**：
 
-1. **多阶段交付交接编排层（Backend）**：
-   - 围绕一条软硬件需求，提供统一的交付交接状态聚合与编排接口（例如 `GET /api/issues/{key}/delivery-loop` 与 `GET /api/projects/{key}/delivery-metrics`、以及必要的推进/检查/预检动作接口）；
-   - 明确建模 4 个交付阶段及门禁检查：
-     - `Stage 1 需求起草与分诊`（查重、结构化描述、字段完整度）
-     - `Stage 2 三方方案会签门禁`（电气/工艺/软件三方签核状态、方案锁定与实质变更重签记录）
-     - `Stage 3 软硬件跨系统联调交接`（关联软件 Jira 单号、实时快照状态、是否达到「待上机验证」并满足软件就绪 + 测试角色门禁、自动转测交接与 Outbox 通知记录）
-     - `Stage 4 排期基线与级联风控`（所属阻塞链、相对不可变基线的偏差、级联改期建议数与乐观锁保护状态）
-   - 每个阶段清晰给出：`status`（`done` / `ready` / `blocked` / `pending`）、`owner_role`、`blockers`（具体缺失项/拦截原因）、`next_action`（可执行下一步）、`audit_events`（最近交接与拦截审计记录）。
+1. **主动式多阶段交付交接编排层（Backend，`backend/services/delivery_loop.py` + 路由）**：
+   - **接口 1：`GET /api/issues/{key}/delivery-loop`**（受项目读权限保护），返回统一 JSON：
+     - `issue_key`、`project_key`、`work_mode`（`delivery` / `ongoing`）、`current_stage`、`overall_status`
+     - `stages`（固定 4 个阶段对象，含 `id`、`title`、`status`: `done|ready|blocked|pending`、`owner_role`、`owner_name`、`blockers: list[str]`、`evidence: list[str]`、`next_action: {action, label, allowed, reason} | null`）：
+       - `stage_1_intake`（需求起草与分诊）：检查标题/描述完整度、负责人/截止日/影响范围与 AI 查重/起草审计线索；
+       - `stage_2_scheme`（三方方案会签门禁）：读取 `scheme.py` 状态（电气/工艺/软件三方签核、方案是否锁定、最近一次 `scheme_review` LLM 实质变更重签记录与判定理由）；未齐时明确列出缺失签核角色；
+       - `stage_3_software_handoff`（软硬件跨系统联调交接）：读取 `involves_software`、`software_jira_key`、`software_jira_snapshot`、`software_ready` 与测试角色门禁；若软件 Jira 未达「待上机验证」或未就绪则标 `blocked` 并列出阻塞原因；
+       - `stage_4_schedule_risk`（不可变基线与级联风控）：对 `delivery` 项目读取 `schedule_cascade.suggest_cascade` 中该单据的基线偏差、阻塞下游数与改期建议数；对 `ongoing` 项目明确返回 `status: "not_applicable"` 且提示“持续运维模式不启用交付基线风控”。
+     - `recent_handoffs`：聚合该单据最近 10 条关键交接/门禁/方案审查审计事件（来自 `ActivityLog` / `AgentAudit`）。
+   - **接口 2：`POST /api/issues/{key}/delivery-loop/advance`**（主动交接执行接口，入参 `{ "action": "...", "dry_run": false }`）：
+     - `action = "remind_missing_signers"`：检测 Stage 2 缺失的签核方（电气/工艺/软件），生成一条清晰的结构化交接催办评论与站内通知（@对应责任人），写入 `ActivityLog` 审计记录，返回已通知列表与刷新后的 `delivery_loop`；
+     - `action = "sync_software_and_handoff"`：调用 `software_jira` 实时拉取关联单快照；若快照状态达到「待上机验证」，自动标记 `software_ready = True`，并在满足工作流与权限门禁时自动推进至「测试中」（同时写入交接审计记录与 Outbox/站内通知）；若门禁/权限不满足，清晰返回 `blocked: true` 与精确原因（不强行绕过门禁！）；
+     - `action = "advance_status"`：尝试按主流程推进到下一目标状态（如 `方案讨论 → 研发中`、`开发完成 → 测试中`），复用后端真实 `issues.update_issue` 硬门禁；支持 `dry_run=true` 预检返回会触发哪些门禁拦截，真实执行失败时返回结构化 409/403 原因。
+   - **接口 3：`GET /api/projects/{key}/delivery-metrics`**（交付闭环效能聚合）：
+     - 返回 `work_mode`、4 项核心量化指标（均附带分子/分母与明细，不造假数据）：
+       - `gate_blocks`：门禁拦截/阻断统计（按方案门禁 / 软件就绪门禁 / 测试门禁分类，统计当前被门禁卡住的单据数 + 历史拦截/重签审计数）；
+       - `ai_adoption`：AI 建议与确认卡片采纳率（统计 `AgentAction` 中已确认执行数 / 总提议数，若尚无记录则给出清晰的 `0/0` 空态说明）；
+       - `avg_handoff_hours`：基于 `ActivityLog` 状态流转计算的平均阶段交接耗时（小时）；
+       - `risk_resolution`：排期风险处置率（基于 `ScheduleRiskEvent` 已处置数 / 总风险事件数；`ongoing` 模式返回 `null`）。
 2. **Mock 软件 Jira Relay 与一键竞赛沙箱（Backend / Demo Infra）**：
    - 新增 `scripts/demo/mock_software_jira.py`（默认监听 `127.0.0.1:18787`，鉴权头 `X-Api-Key`）：
-     - 实现 Mira 既有客户端调用的 `GET /api/jira/relay?key=<KEY>`（兼容 `backend/services/software_jira.py` 的 `HttpSoftwareJira`）；
-     - 提供极简 Web 控制台页面（`GET /`）与状态切换接口（`POST /api/mock/issues/{key}`），支持一键把 `SWJIRA-2048` 等软件单从「开发中」切换为「待上机验证」或推迟截止日，供现场演示 Mira 实时拉取快照并自动触发软件就绪/测试交接！
-   - 增强或新增 `scripts/demo/seed_competition_sandbox.py`（基于现有 `seed_local_cases.py` 扩展，支持 `--reset`），确保一键重置后 Mock 软件 Jira 单号（如 `SWJIRA-2048`）与 Mira 演示单（如 `[演示Case 1~5]`）精准联动。
-3. **前端交接追踪视图与交付效能看板（Frontend）**：
-   - 在问题详情页（或懒加载独立面板组件）展示「交付交接闭环追踪条 / 交接卡片」：一目了然看到当前处于 4 个阶段中的哪一环、当前责任角色、门禁拦截原因、下一步动作（支持一键刷新软件 Jira 快照 / 跳转排期级联抽屉）及交接审计轨迹。
-   - 在项目摘要页或独立懒加载效能卡片中展示「交付闭环效能观测」4 项核心指标：
-     - 门禁拦截统计（方案门禁 / 软件就绪门禁 / 测试角色门禁）
-     - AI 建议与确认卡片采纳率（来自 `AgentAction` 执行记录）
-     - 阶段交接平均耗时
-     - 排期风险处置率（来自 `ScheduleRiskEvent` 与级联改期应用记录）
-   - 所有新增页面/大组件保持**懒加载**，确保 `web` 构建后入口 JS 严格 `<= 580 kB`，且中英文 `i18n:check` 0 报错。
-4. **专项边界测试、Playwright E2E 与验收报告（QA）**：
-   - 后端专项测试 `tests/backend/test_delivery_loop.py`，必须覆盖：
+     - 实现 Mira 既有客户端调用的 `GET /api/jira/relay?key=<KEY>`（严格兼容 `backend/services/software_jira.py` 的 `HttpSoftwareJira`）；
+     - 提供简洁美观的中文 Web 控制台页面（`GET /`）与状态切换接口（`POST /api/mock/issues/{key}`），内置 `SWJIRA-2048`、`SWJIRA-2099`、`SWJIRA-2100` 等演示单，支持一键将 `SWJIRA-2048` 从「开发中」切换为「待上机验证」或推迟截止日，并支持一键重置；
+   - 新增 `scripts/demo/seed_competition_sandbox.py`（复用现有 `seed_local_cases.py`，支持 `--reset`），确保一键重置后 Mock 软件 Jira 单号（`SWJIRA-2048`）与 Mira 演示单（`[演示Case 1~5]`）精准联动，并播种有真实数据的 `AgentAction` / `ScheduleRiskEvent` 样本（或由重置脚本走真实接口生成），让交付效能指标一打开就真实饱满。
+3. **前端主动交接追踪视图与交付效能看板（Frontend）**：
+   - 懒加载组件 `web/src/components/DeliveryLoopPanel.tsx`，接入问题详情页（`IssueDetail`）：
+     - 展示 4 阶段交接进度条（状态徽标 + 当前责任角色 + 阻塞项红/黄提示 + Stage 2 展示 LLM 实质变更审查理由）；
+     - 提供**可直接点击的主动交接按钮**（调用 `POST /api/issues/{key}/delivery-loop/advance`）：
+       - Stage 2 缺签核 →「催办缺失签核人」/「预检并推进研发」；
+       - Stage 3 涉及软件 →「同步软件 Jira 并尝试转测交接」；
+       - Stage 4 有级联风险 →「查看级联改期建议」（直接跳转时间线并打开级联抽屉）；
+     - 底部可折叠查看该单据最近的交接审计轨迹。
+   - 懒加载组件 `web/src/components/DeliveryMetricsCard.tsx`，接入项目摘要页（`Summary`）：
+     - 展示 4 项交付效能指标（门禁拦截统计、AI 确认采纳率、阶段交接平均耗时、排期风险处置率）；
+     - `ongoing` 模式项目展示清晰的“持续运维模式不启用交付基线风控”说明，严格守住产品不变量。
+   - 所有新增组件保持**懒加载**，确保 `web` 构建后入口 JS 严格 `<= 580 kB`，且中英文 `i18n:check` 0 报错。
+4. **专项边界测试、Playwright E2E、回流修复闭环与验收报告（QA）**：
+   - 后端专项测试 `tests/backend/test_delivery_loop.py`，必须覆盖 8 类场景：
      1. 正常端到端 4 阶段交接闭环；
-     2. 未完成三方会签被硬门禁拦截 + 修改核心方案后触发实质变更审查并自动重置三方签核；
-     3. 非测试角色尝试将单据推入「测试中」被越权拒绝（403）；
-     4. 对接 Mock 软件 Jira（或注入 client）推进至「待上机验证」后自动标记软件就绪并满足转测条件；
-     5. 排期级联改期建议在并发修改下的乐观锁 / `stale` token 保护；
-     6. `ongoing` 项目不产生交付基线/延期风险的隔离验证；
-     7. 交付效能指标聚合准确性验证。
-   - 端到端 Playwright 测试 `web/e2e/competition-delivery-loop.spec.ts`：覆盖登录 → 查看交付闭环追踪 → 触发门禁拦截 → 查看级联改期建议与效能指标。
-   - 顺带核查赛前基线中 2 条既有单测差异（`tests/backend/test_help_kb.py` 标题匹配与 `tests/backend/test_software_readiness.py::test_create_cannot_start_in_testing`），记录根因与处理结论。
+     2. 未完成三方会签被硬门禁拦截 + `remind_missing_signers` 催办落库审计；
+     3. 修改核心方案后触发实质变更审查并自动重置三方签核（及在 `delivery-loop` 中可见）；
+     4. 非测试角色尝试将单据推入「测试中」被越权拒绝（403）；
+     5. `sync_software_and_handoff` 对接 Mock 软件 Jira（注入 client）：状态「开发中」时拦截，推进至「待上机验证」后自动标记软件就绪并满足转测交接；
+     6. 排期级联改期建议在并发修改下的乐观锁 / `stale` token 保护；
+     7. `ongoing` 项目不产生交付基线/延期风险的隔离验证；
+     8. `delivery-metrics` 聚合准确性验证。
+   - 端到端 Playwright 测试 `web/e2e/competition-delivery-loop.spec.ts`：覆盖登录 → 查看交付交接面板 → 验证门禁拦截提示与主动交接按钮 → 查看摘要页效能指标与时间线级联改期建议。
+   - **必须完成一次真实的「QA 发现问题 → 回流 Dev 修复 → 复测全绿」闭环（阶段 4B）**：
+     - 核查赛前基线中 2 条真实存在的既有测试差异（`tests/backend/test_help_kb.py` 标题匹配、`tests/backend/test_software_readiness.py::test_create_cannot_start_in_testing`），结合 `/code-review` 与本次测试发现的任何边界问题，整理问题清单交回 Dev 修复并复测全绿，完整写入 `04-qa-delivery-report.md`！
 
 ---
 
-## 三、Qoder 4-Agent 分工与交接协议（DELIVER 核心得分设计）
+## 三、Qoder 4-Agent 分工与交接协议（含 QA 回流闭环）
 
 每次交接必须满足：**上一个 Agent 产出的交接文档是下一个 Agent 的显式输入**，并在仓库 `mira-bundle/MET_Jira/docs/deliver/` 留存可核验文件：
 
 | 阶段 | Agent 角色 | 职责范围 | 输入材料 | 必须产出的交接文档 | 对应 Git Commit |
 |---|---|---|---|---|---|
-| 阶段 1 | **Agent A：需求分析与架构师** | 读代码、写 PRD、定义 4 阶段状态机、冻结 API 契约、列边界用例 | `02-技术清单.md`、本计划书、核心源码 | `docs/deliver/01-prd-architecture.md` | `docs(deliver): add PRD and API contract (Agent A)` |
-| 阶段 2 | **Agent B：后端与联调工程师** | 实现编排服务/API、效能聚合接口、Mock 软件 Jira Relay 与竞赛沙箱 | `01-prd-architecture.md` | `docs/deliver/02-backend-handoff.md` | `feat(deliver): add delivery loop API, metrics and mock jira (Agent B)` |
-| 阶段 3 | **Agent C：前端工程师** | 按 API 契约实现交接追踪视图、效能指标卡片与 i18n，确保包体合规 | `01-prd-architecture.md`、`02-backend-handoff.md` | `docs/deliver/03-frontend-handoff.md` | `feat(deliver): add delivery loop UI and metrics cards (Agent C)` |
-| 阶段 4 | **Agent D：QA 测试与验收工程师** | 独立编写后端边界单测 + Playwright E2E，跑全量校验，记录并回流修复发现的边界问题 | `01`、`02`、`03` 全部交接文档 | `docs/deliver/04-qa-delivery-report.md` | `test(deliver): add delivery loop pytest, E2E and QA report (Agent D)` |
+| 阶段 1 | **Agent A：需求分析与架构师** | 读代码、写 PRD、用 `Architecture Visualization` 画 4 阶段状态机图、冻结 API 契约（含 `advance` 主动动作） | `02-技术清单.md`、本计划书、核心源码 | `docs/deliver/01-prd-architecture.md` | `docs(deliver): add PRD and API contract (Agent A)` |
+| 阶段 2 | **Agent B：后端与联调工程师** | 按 `Superpowers` TDD 实现 `delivery_loop.py`（GET + POST advance）、效能聚合、Mock Jira 与竞赛沙箱 | `01-prd-architecture.md` | `docs/deliver/02-backend-handoff.md` | `feat(deliver): add active handoff API, metrics and mock jira (Agent B)` |
+| 阶段 3 | **Agent C：前端工程师** | 按契约实现懒加载主动交接面板与效能卡片，执行 `Design Review` 与 i18n/包体校验 | `01-prd-architecture.md`、`02-backend-handoff.md` | `docs/deliver/03-frontend-handoff.md` | `feat(deliver): add active handoff UI and metrics cards (Agent C)` |
+| 阶段 4A | **Agent D：QA 测试与验收工程师** | 独立编写 8 类后端边界单测 + Playwright E2E，跑 `/code-review` 与 `Chrome DevTools` 实测，输出问题清单 | `01`、`02`、`03` 全部交接文档 | `docs/deliver/04-qa-delivery-report.md`（初版+问题单） | `test(deliver): add delivery loop pytest and E2E suite (Agent D)` |
+| 阶段 4B | **回流修复闭环（Agent D → Agent B/C → Agent D）** | 针对阶段 4A 发现的边界问题、`/code-review` 告警及 2 条基线遗留单测，由开发 Agent 修复后交回 QA 复测全绿 | `04` 中的问题清单 | 更新 `docs/deliver/04-qa-delivery-report.md`（附修复前后对照） | `fix(deliver): resolve QA boundary findings and baseline test drift` |
 
 > **交接文档统一必备字段**（每份文档开头都要写，方便评委一眼看懂交接链路）：
 > - `负责 Agent 角色`、`时间`、`承接上游交接物`、`本阶段产出清单`、`自测/验证命令与结果`、`移交给下一 Agent 的明确待办与注意事项`、`遗留风险/边界说明`。
@@ -119,9 +142,13 @@ Mira 赛前已具备单点能力（AI 起草查重、三方方案确认、软件
 1. 交接元信息（角色、承接目标、使用的 Qoder Plugin、交接对象：Agent B 与 Agent C）；
 2. 核心主需求规格说明与范围边界（明确不改动既有核心表结构或保持最小向后兼容迁移）；
 3. 使用 `Architecture Visualization` 生成的 4 阶段交付交接闭环架构图与状态机演进图（阶段 ID、状态枚举 done/ready/blocked/pending、判定规则、门禁拦截码、下一步动作）；
-4. 冻结的后端 REST API JSON 契约（含 GET /api/issues/{key}/delivery-loop、GET /api/projects/{key}/delivery-metrics、Mock 软件 Jira 18787 接口）；
-5. 前端组件挂载位置与懒加载策略（确保入口 JS <= 580 kB）；
-6. 移交给 Agent D 的 7 类必测边界用例清单（正常闭环、三方门禁拦截、实质变更重签、非测试角色越权 403、Mock Jira 自动转测、并发 stale token、ongoing 模式隔离）。
+4. 冻结的后端 REST API JSON 契约（必须详细定义以下 4 组接口的入参、响应字段与错误码）：
+   - GET /api/issues/{key}/delivery-loop（4 阶段状态、责任角色、阻塞项、LLM 实质变更证据、可执行 next_action、最近交接审计）
+   - POST /api/issues/{key}/delivery-loop/advance（主动交接执行接口，支持 remind_missing_signers / sync_software_and_handoff / advance_status 与 dry_run 预检，严守既有硬门禁与权限校验）
+   - GET /api/projects/{key}/delivery-metrics（门禁拦截、AI 采纳率、平均交接耗时、排期风险处置率，ongoing 模式严格隔离）
+   - Mock 软件 Jira Relay（127.0.0.1:18787 的 /api/jira/relay?key= 及一键状态切换控制台）
+5. 前端组件挂载位置与懒加载策略（DeliveryLoopPanel.tsx 接入 IssueDetail、DeliveryMetricsCard.tsx 接入 Summary，确保入口 JS <= 580 kB）；
+6. 移交给 Agent D 的 8 类必测边界用例清单（正常闭环、三方门禁拦截+催办审计、实质变更重签、非测试角色越权 403、Mock Jira 自动转测、并发 stale token、ongoing 模式隔离、效能指标聚合）。
 
 完成后请总结关键设计决策供我人工确认，确认后再进入 Agent B 阶段。
 ```
@@ -134,9 +161,12 @@ Mira 赛前已具备单点能力（AI 起草查重、三方方案确认、软件
 
 具体要求：
 1. 严格按照 01-prd-architecture.md 的 JSON 契约实现：
-   - 交付交接编排服务（建议 backend/services/delivery_loop.py）及相关路由（GET /api/issues/{key}/delivery-loop、GET /api/projects/{key}/delivery-metrics 等）；
-   - 独立可运行的 Mock 软件 Jira 中继服务 mira-bundle/MET_Jira/scripts/demo/mock_software_jira.py（默认 127.0.0.1:18787，支持 GET /api/jira/relay?key= 与 X-Api-Key 校验，以及简洁中文 Web 控制台一键把 SWJIRA-2048 切换为「待上机验证」或修改截止日期）；
-   - 完善或新增 scripts/demo/seed_competition_sandbox.py（支持 --reset），确保演示单与 Mock 软件 Jira 数据完全一致；
+   - 主动式交付交接编排服务（backend/services/delivery_loop.py）及路由：
+     * GET /api/issues/{key}/delivery-loop
+     * POST /api/issues/{key}/delivery-loop/advance（实现 remind_missing_signers、sync_software_and_handoff、advance_status 及 dry_run 预检；所有动作必须走既有硬门禁与权限校验并写入 ActivityLog 审计）
+     * GET /api/projects/{key}/delivery-metrics
+   - 独立可运行的 Mock 软件 Jira 中继服务 mira-bundle/MET_Jira/scripts/demo/mock_software_jira.py（默认 127.0.0.1:18787，支持 GET /api/jira/relay?key= 与 X-Api-Key 校验，以及简洁中文 Web 控制台一键把 SWJIRA-2048 切换为「待上机验证」或修改截止日期、并支持重置）；
+   - 新增 scripts/demo/seed_competition_sandbox.py（复用 seed_local_cases.py 并支持 --reset），确保演示单与 Mock 软件 Jira 单号一致，同时播种合理的审计/风险事件演示数据让效能看板开箱可读；
 2. 保持所有写操作权限校验与既有业务不变量（delivery vs ongoing、乐观锁、受权工具）；
 3. 自测验证：
    - 运行 .venv/bin/ruff check 修改与新增的全部 Python 文件，确保 0 报错；
@@ -151,11 +181,14 @@ Mira 赛前已具备单点能力（AI 起草查重、三方方案确认、软件
 请配合已安装的 `Superpowers` 与 `Design Review`（及 `Chrome DevTools` 如需本地页面自检）执行开发与界面审查。
 
 具体要求：
-1. 实现懒加载的「交付交接闭环追踪」视图组件，接入问题详情页（IssueDetail）：
-   - 清晰展示 4 个阶段进度条、当前阶段责任角色、门禁拦截原因（红/黄状态）、下一步操作按钮（如刷新软件 Jira 快照、跳转时间线/改期建议）以及最近交接审计记录；
-2. 实现懒加载的「交付闭环效能观测」卡片，接入项目摘要页（Summary）：
-   - 展示门禁拦截次数、AI 确认采纳率、阶段交接平均耗时、排期风险处置率；
-   - ongoing 模式项目自动隐藏或显示“持续运维模式不启用交付基线风控”提示，符合产品不变量；
+1. 实现懒加载组件 web/src/components/DeliveryLoopPanel.tsx（主动式交付交接闭环面板），接入问题详情页（IssueDetail）：
+   - 清晰展示 4 个阶段进度条、当前阶段责任角色、门禁拦截原因（红/黄状态）、Stage 2 中 LLM 实质变更审查理由与签核状态；
+   - 提供可交互的主动交接按钮，直接调用 POST /api/issues/{key}/delivery-loop/advance（如「催办缺失签核人」、「预检并推进状态」、「同步软件 Jira 并尝试转测交接」），操作后给出 Toast 反馈并自动刷新当前单据与交接面板；
+   - Stage 4 提供「查看级联改期建议」按钮，一键跳转时间线/拉起级联抽屉；
+   - 底部展示可折叠的最近交接审计轨迹；
+2. 实现懒加载组件 web/src/components/DeliveryMetricsCard.tsx（交付闭环效能观测卡片），接入项目摘要页（Summary）：
+   - 展示门禁拦截次数（含分类明细）、AI 确认采纳率、阶段交接平均耗时、排期风险处置率；
+   - ongoing 模式项目显示“持续运维模式不启用交付基线风控”提示，严格符合产品不变量；
 3. i18n 与包体硬要求：
    - 所有中文 UI 文案用 t() 包裹，并在 web/src/locales/en/ 补齐精炼英文翻译；
    - 务必使用懒加载（React.lazy / 动态 import），保持 dist 入口 JS 严格 <= 580 kB；
@@ -174,22 +207,26 @@ Mira 赛前已具备单点能力（AI 起草查重、三方方案确认、软件
 请配合 `Superpowers`、`Chrome DevTools`（检查前端运行态网络与控制台零报错）以及 Qoder 内置 `/code-review` 智能体（审查 baseline-pre-comp..HEAD 的 Git diff）完成验收。
 
 具体要求：
-1. 编写后端专项测试 mira-bundle/MET_Jira/tests/backend/test_delivery_loop.py，必须覆盖：
+1. 编写后端专项测试 mira-bundle/MET_Jira/tests/backend/test_delivery_loop.py，必须覆盖 8 类场景：
    - 正常 4 阶段交付交接闭环；
-   - 未完成三方会签被硬门禁拦截 + 修改方案核心参数后触发实质变更审查重置签核；
+   - 未完成三方会签被硬门禁拦截 + 调用 remind_missing_signers 催办生成评论/通知与审计；
+   - 修改方案核心参数后触发实质变更审查重置签核，并在 delivery-loop 中可见审查证据；
    - 非测试角色越权推入「测试中」返回 403；
-   - Mock 软件 Jira 返回「待上机验证」后自动满足软件就绪与转测条件；
+   - 调用 sync_software_and_handoff 对接 Mock 软件 Jira（注入 client）：状态「开发中」拦截，推进至「待上机验证」后自动满足软件就绪并推进转测；
    - 排期级联改期建议在并发修改下触发乐观锁 / stale token 保护；
    - ongoing 项目模式隔离（无交付基线与延期风险）；
-   - 交付效能指标聚合结果验证。
-2. 编写端到端 Playwright 测试 mira-bundle/MET_Jira/web/e2e/competition-delivery-loop.spec.ts，覆盖登录、查看交付交接闭环、验证门禁拦截提示、查看效能指标与级联改期建议，并使用空闲端口（PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820）跑通。
-3. 使用 `/code-review` 审查本次分支变更（baseline-pre-comp..HEAD），并用 `Chrome DevTools` 抽查本地运行页面（http://127.0.0.1:8800）确认无 Console Error / 5xx 接口报错；额外核查赛前基线遗留的 2 条测试差异（test_help_kb.py 与 test_software_readiness.py::test_create_cannot_start_in_testing）。若发现任何边界 Bug，记录问题并回流修复后复测至全绿。
+   - delivery-metrics 交付效能指标聚合准确性验证。
+2. 编写端到端 Playwright 测试 mira-bundle/MET_Jira/web/e2e/competition-delivery-loop.spec.ts，覆盖登录、查看交付交接面板、验证门禁拦截提示与主动交接按钮交互、查看效能指标与级联改期建议，并使用空闲端口（PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820）跑通。
+3. 执行【阶段 4B：回流修复闭环】：
+   - 使用 `/code-review` 审查本次分支变更（baseline-pre-comp..HEAD），并用 `Chrome DevTools` 抽查本地运行页面（http://127.0.0.1:8800）确认无 Console Error / 5xx 接口报错；
+   - 同步排查赛前基线遗留的 2 条真实单测差异（tests/backend/test_help_kb.py 与 tests/backend/test_software_readiness.py::test_create_cannot_start_in_testing）；
+   - 将上述发现整理为结构化问题清单，明确交回对应开发 Agent 修复（独立 fix commit），再由 QA Agent 复测至全绿！
 4. 运行全量验证命令并收集真实输出：
    - .venv/bin/ruff check backend tests scripts/demo/mock_software_jira.py
    - .venv/bin/pytest -q tests/backend/test_delivery_loop.py
    - cd web && npm run i18n:check && npm run typecheck && npm test && npm run build
    - cd web && PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820 npx playwright test e2e/competition-delivery-loop.spec.ts
-5. 创建最终验收交接报告 mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md，如实记录：测试通过汇总、`/code-review` 与 `Chrome DevTools` 检查结果、发现并修复的边界问题、赛前 vs 赛时变更对比说明，以及尚未解决的问题或适用条件。
+5. 创建最终验收交接报告 mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md，如实记录：测试通过汇总、`/code-review` 与 `Chrome DevTools` 检查结果、「QA 发现 → Dev 修复 → QA 复测」回流对照表、赛前 vs 赛时变更对比说明，以及尚未解决的问题或适用条件。
 ```
 
 ### 指令 5：收尾生成 3–5 页路演 PPT（12/3 08:30—09:15）
