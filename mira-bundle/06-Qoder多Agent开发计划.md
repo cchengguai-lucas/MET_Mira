@@ -131,7 +131,8 @@
 | 阶段 1B（已完成） | **Agent A** | 增量升级 PRD 至 v2：冻结 I1 回执与指纹、I5 `0033` 哈希链+Meta-DELIVER、I2-L0/L1、I3a 反事实沙盘与 Mock Jira 契约 | 更新 `docs/deliver/01-prd-architecture.md`（v2） | `c086a0d` |
 | 阶段 2（已完成） | **Agent B** | 按 `Superpowers` TDD 实现 I1（含 PG 行锁结算）/I5/I2-L0/I2-L1/I3a + `0033` + `delivery_loop` + Mock Jira + 沙箱 + Meta 脚本 | `docs/deliver/02-backend-handoff.md` | `aea8304` |
 | 阶段 3（已完成） | **Agent C** | 实现懒加载 `ActionReceipt`、`DeliveryLedgerCard`、`DeliveryLoopPanel`、`DeliveryMetricsCard` 与影响域/L1 冲突 UI，过 `Design Review` 与四道门 | `docs/deliver/03-frontend-handoff.md` | `05defa3` |
-| 阶段 4A & 4B（现在执行） | **Agent D → Dev → Agent D** | 边界单测 + I4 门禁差分 + Playwright E2E + `/code-review` + `Chrome DevTools` + 回流修复闭环 + `record_meta_handoff.py` 写入 4-Agent 证据链 | `docs/deliver/04-qa-delivery-report.md` | `test(deliver): ...` + `fix(deliver): ...` |
+| 阶段 4A（已完成） | **Agent D** | 边界单测（15）+ I4 门禁差分（12）+ PG I1 结算 + E2E + 验收报告 | `docs/deliver/04-qa-delivery-report.md` | `e1340fa`、`d1a3100` |
+| 阶段 4B（核心已完成 · 余 Windows 兼容收尾） | **Dev → Agent D** | 已完成 3 处缓存联动、`sync_only`、403 隐藏、`ongoing` 挂载、翻译与基线修复并锚定 Meta-DELIVER（`head_seq=7`）；**余 Windows 脚本兼容补丁**（`seed_competition_sandbox.py` / `record_meta_handoff.py`）+ `/code-review` 截图 | `04-qa-delivery-report.md`（同步更新） | `3d6c7f0`、`897ca3c`（核心已推送）；待补 Windows fix |
 
 ---
 
@@ -226,7 +227,10 @@
 5. 产出交接文档 `mira-bundle/MET_Jira/docs/deliver/03-frontend-handoff.md`，记录包体数据、Design Review 结论及 E2E 选择器。
 ```
 
-### 指令 4：交接给 Agent D（10 类边界单测 + Playwright E2E + 回流修复 + Meta-DELIVER 写入）
+### 指令 4：交接给 Agent D（10 类边界单测 + Playwright E2E + 回流修复 + Meta-DELIVER 写入 · **主体已完成 `3d6c7f0`/`e1340fa`/`897ca3c`/`d1a3100`**）
+
+> **当前进展同步（2026-12-02 18:00）**：Agent D 已完成 10 类边界单测（15 项）+ I4 门禁差分（12 项）+ PG 16 结算实测 + 全量后端回归（396 passed）+ Playwright E2E（`competition-delivery-loop.spec.ts` 5.8s）+ 阶段 4B 核心回流修复（`3d6c7f0`）+ Meta-DELIVER 入链（`897ca3c`，`head_seq=7`，`head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）。
+> **如已跑完上述阶段，请勿重复重做指令 4，直接投喂下方「指令 4B-Win」补齐 Windows 兼容与 `/code-review` 收尾即可。**
 
 ```text
 请以【Agent D：QA 测试与验收工程师】角色承接 docs/deliver/01、02、03，执行阶段 4 独立验收与回流修复闭环。
@@ -248,6 +252,26 @@
 5. 创建最终验收报告 `mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md`，记录测试汇总、回流修复前后对照、赛前 vs 赛时边界说明以及诚实的已知局限（主动声明参考先例、哈希链为“篡改可察觉”而非物理不可改、演示为脱敏模拟数据）。
 ```
 
+### 指令 4B-Win：阶段 4B 尾项收口（Windows 脚本兼容 + `/code-review` + 截图留存 · 现在执行）
+
+```text
+请继续完成阶段 4B 收尾闭环（在当前 `feat/deliver-loop` 最新提交 `d1a3100` 之上做精准增量修复，不要改坏已通过的门禁与前端包体预算）：
+
+1. 修复 Windows 本机运行兼容问题（Dev 角色修改）：
+   - `mira-bundle/MET_Jira/scripts/demo/seed_competition_sandbox.py` 与 `mira-bundle/MET_Jira/scripts/demo/record_meta_handoff.py`：
+     * 移除顶层硬性 `import fcntl`（改为在函数内按 `os.name == "posix"` 条件导入）；
+     * Windows 下（`os.name == "nt"`）改用 `msvcrt.locking`（或跳过 POSIX 专属 `os.getuid()` / `st_mode & 0o077` / `os.O_NOFOLLOW`），并用 `getattr(os, "O_NOFOLLOW", 0)`；仍强制保留「沙箱目录必须位于系统 tempdir 内且非 symlink」校验；
+   - `mira-bundle/MET_Jira/web/playwright.config.ts`：
+     * 检查 `webServer` 命令中的 `python3`（Windows 默认常只有 `python` 或 `.venv\Scripts\python.exe`），改为按 `process.platform === 'win32'` 自动选用 `python`（或支持 `METJIRA_PYTHON` 环境变量覆盖）。
+   - 补充或确认 `tests/backend/test_competition_seed.py` / `test_meta_handoff.py` 在双平台锁封装上的单测覆盖，并在 `docs/deliver/02-backend-handoff.md` 与 `04-qa-delivery-report.md` 中补一句 Windows PowerShell 启动命令说明（`.venv\Scripts\python.exe`）。
+2. 执行 Qoder 内置 `/code-review`（审查 `baseline-pre-comp..HEAD`），确认无 P0/P1 阻断问题，并提醒我截图留存。
+3. QA 复测：
+   - `.venv/bin/ruff check scripts/demo/seed_competition_sandbox.py scripts/demo/record_meta_handoff.py tests/backend/test_competition_seed.py tests/backend/test_meta_handoff.py`
+   - `.venv/bin/pytest -q tests/backend/test_competition_seed.py tests/backend/test_meta_handoff.py tests/backend/test_delivery_loop.py tests/backend/test_delivery_gate_matrix.py`
+   - 如仅改了脚本与测试未动 `docs/deliver/01..04` 入链正文（或仅在 `04` 尾部补充修订说明），说明 `head_seq=7` 与既定文档哈希的有效性；若有新增文档修订，同步重跑 `record_meta_handoff.py` 更新链头并记录新 `head_seq`/`head_hash`。
+4. 独立提交为 `fix(deliver): support Windows sandbox locking and python command in demo/e2e`（不提交 `.gitignore` 以外无关本地模板）。
+```
+
 ### 指令 5：调用 PPT Plugin 生成 3–5 页路演 PPT（12/3 09:00—10:15，纳入官方“继续开发调试测试”窗口）
 
 ```text
@@ -264,11 +288,13 @@
 
 ## 五、全套验收标准（Definition of Done）
 
-- [ ] `docs/deliver/01~04` 四份交接文档齐全（含 v1→v2 演进记录与阶段 4B QA 回流修复闭环）；
-- [ ] Qoder 多 Agent 分工、4 个 Plugin 调用与 `/code-review` 关键截图已留存；
-- [ ] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现；
-- [ ] 后端 `ruff check` 0 报错、`test_delivery_loop.py`（10 类场景）全绿；
-- [ ] 前端 `i18n:check` / `typecheck` / `vitest` / `build`（`<= 580 kB`）全绿；
-- [ ] Playwright E2E `competition-delivery-loop.spec.ts` 全绿；
+- [x] `docs/deliver/01~04` 四份交接文档齐全（含 v1→v2 演进记录与阶段 4B 核心回流修复闭环）；
+- [ ] Qoder 多 Agent 分工、4 个 Plugin 调用与 `/code-review` 关键截图已留存（含 Windows 兼容尾项 fix）；
+- [x] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现（macOS/Linux 已验证，待补 Windows 锁兼容）；
+- [x] 后端 `ruff check` 0 报错、`test_delivery_loop.py`（15 项）+ `test_delivery_gate_matrix.py`（12 项）+ PG 16 I1 结算全绿（全量回归 396 passed）；
+- [x] 前端 `i18n:check` / `typecheck` / `vitest`（49 项）/ `build`（`577.6/580 kB`）全绿；
+- [x] Playwright E2E `competition-delivery-loop.spec.ts` 全绿（5.8s，0 console error / 5xx）；
+- [x] Meta-DELIVER 证据链已入链并校验通过（`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）；
+- [ ] Windows 脚本兼容补丁合入并复测 + `PPT` Plugin 生成 3–5 页路演 PPT；
 - [ ] 现场可 30 秒演示「确认卡先红后绿」+「手改 DB 一行证据链当场断红」；
-- [ ] 所有改动集中在 `feat/deliver-loop` 分支，与 `baseline-pre-comp` 差异清晰可核验。
+- [x] 所有改动集中在 `feat/deliver-loop` 分支，与 `baseline-pre-comp` 差异清晰可核验。

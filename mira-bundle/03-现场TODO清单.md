@@ -57,13 +57,16 @@
   - [x] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `577.6 kB <= 580 kB`、全部 CSS `261.4 kB <= 262 kB`。
 - [x] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，完成 `Design Review` 审查并跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，提交 `05defa3`（待补截图留存；真实浏览器视觉/键盘走查与 3 处查询刷新小问题转入 Milestone 4）。
 
-### Milestone 4：Agent D 边界单测 + I4 门禁差分 + E2E + 回流修复 + Meta 链锚定（12/2 21:30—23:30，次日 09:00—10:30 收尾）
-- [ ] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
-  - [ ] 后端专项 `pytest`（10 类边界 + PostgreSQL I1 结算 + **I2-L1 矛盾拦截 409** + **I4 门禁差分测试**）；
-  - [ ] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts`）；
-  - [ ] 执行 `/code-review` + `Chrome DevTools` 实测 + 排查基线 2 条遗留单测，将问题（含前端 3 处缓存刷新与 **Windows 演示脚本移除 `fcntl`/`os.getuid` 强依赖**）交回 Dev 修复并复测全绿；
-  - [ ] 执行 `record_meta_handoff.py` 把 4-Agent 交接记录写入证据链并校验全绿，记录末端 `head_seq`/`head_hash`。
-- [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含回流修复前后对照、先例声明、已知局限与适用条件），全绿后 `git commit`（附 `head_hash` 外部锚点）并 push 分支备份。
+### Milestone 4：Agent D 边界单测 + I4 门禁差分 + E2E + 回流修复 + Meta 链锚定（主体已完成 `3d6c7f0`..`d1a3100` · 余 Windows 兼容收尾）
+- [x] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
+  - [x] 后端专项 `pytest`（10 类边界 15 项 + PostgreSQL I1 结算 + **I2-L1 矛盾拦截 409** + **I4 门禁差分测试 12 项** + 全量回归 396 passed）；
+  - [x] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts` 5.8s 通过，0 console error / 5xx）；
+  - [x] 完成阶段 4B 核心回流修复并提交 `3d6c7f0`（`isSyncOnlyResult` 文案、3 处缓存刷新、403 旧数据隐藏、`ongoing` 指标挂载、`SCHEDULE_*` 翻译、无障碍焦点、基线单测遗留修复）与 `d1a3100`（E2E 样本种子）；
+  - [x] 执行 `record_meta_handoff.py` 把 4-Agent 交接记录写入证据链并校验全绿（`897ca3c`，`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）；
+  - [x] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（`e1340fa`），并已 push 至 `origin/feat/deliver-loop` 供队友审核。
+- [ ] **阶段 4B 尾项收口（发 `06` 中【指令 4B-Win】给 Qoder）**：
+  - [ ] 补齐 **Windows 演示脚本兼容**（`seed_competition_sandbox.py`、`record_meta_handoff.py` 移除 `fcntl`/`os.getuid`/`O_NOFOLLOW` 硬依赖 + `playwright.config.ts` 适配 `python`）并复测；
+  - [ ] 补跑 `/code-review` 并截齐 Qoder 4-Agent / Plugin / Review 过程截图。
 
 ---
 
