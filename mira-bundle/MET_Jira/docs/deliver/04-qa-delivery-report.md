@@ -90,10 +90,13 @@ E2E 全程监听 `console`、`pageerror` 与所有 `>=500` 响应，测试结束
 
 ## 5. Meta-DELIVER 交接证据
 
-- 四个角色文档均以提交对象入链：A `01-prd-architecture.md`、B `02-backend-handoff.md`、C `03-frontend-handoff.md`、D 本报告。
+- 四个角色文档均以提交对象入链：A `01-prd-architecture.md`（c086a0d）、B `02-backend-handoff.md`（aea8304）、C `03-frontend-handoff.md`（05defa3）、D 本报告（e1340fa）。
 - 每条记录包含：阶段、角色、提交 SHA、上游 SHA、文档 SHA-256、上游文档 SHA-256、声明测试事实。
-- 导入使用源代码副本 + 合成沙箱（`/tmp` 下 0700 目录、无 `.env`、合成口令），不触碰真实企业数据或密钥。
-- **链头（导入后）**：`head_seq` = 待导入后记录；`head_hash` = 待导入后记录。最终值同步写入导入后的报告修订与最终提交信息。
+- 导入使用源代码副本 + 合成沙箱（0700 私有目录、无 `.env`、合成口令），不触碰真实企业数据或密钥。
+- 导入结果：`imported = 4`，链上总记录 7 条（3 条沙箱种子 + 4 条交接），`/api/projects/DELIVER/ledger/verify` 返回 `valid: true`。
+- **入链时的本报告 SHA-256**：`9e5971a557140095b300e77fbc044453f9fbce5d07e22df93332806e8f85f2af`（提交 e1340fa）。
+- **链头（导入后）**：`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`。
+- 本节链头值在入链后追加；追加不改变已入链记录的摘要与链头，最终提交信息同步记录同一组值。
 
 ## 6. 赛前 vs 现场边界
 
