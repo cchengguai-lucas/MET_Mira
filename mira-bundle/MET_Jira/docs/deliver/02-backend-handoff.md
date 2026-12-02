@@ -157,10 +157,10 @@ New-Item -ItemType Directory -Force $SANDBOX | Out-Null
 & $MIRA_PY scripts/demo/seed_competition_sandbox.py --reset --sandbox-dir $SANDBOX --mock-url http://127.0.0.1:18787
 ```
 
-`web/` 下的 E2E 由 `playwright.config.ts` 按平台选择解释器（Windows `python`，其他 `python3`），可用 `METJIRA_PYTHON` 覆盖为 `.venv\Scripts\python.exe`：
+`web/` 下的 E2E 由 `playwright.config.ts` 按平台选择解释器（Windows `python`，其他 `python3`），可用 `METJIRA_PYTHON` 覆盖（在 `web/` 目录执行，必须解析为绝对路径）：
 
 ```powershell
-$env:METJIRA_PYTHON = "..\.venv\Scripts\python.exe"
+$env:METJIRA_PYTHON = (Resolve-Path ..\.venv\Scripts\python.exe).Path
 $env:METJIRA_E2E_PORT = "18820"
 npx playwright test e2e/competition-delivery-loop.spec.ts
 ```
