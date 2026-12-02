@@ -1,0 +1,176 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const MOCK_PORT = Number(process.env.METJIRA_E2E_MOCK_PORT ?? 18821)
+const MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`
+const MOCK_TOKEN = process.env.METJIRA_E2E_MOCK_TOKEN ?? 'mira-e2e-synthetic-token'
+
+function day(offset: number) {
+  return new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+}
+
+async function api(page: Page, method: string, path: string, data?: unknown) {
+  const response = await page.request.fetch(path, { method, data })
+  if (!response.ok()) {
+    throw new Error(`${method} ${path} -> ${response.status()} ${await response.text()}`)
+  }
+  return response.json()
+}
+
+async function mockApi(page: Page, method: string, path: string, data?: unknown) {
+  const response = await page.request.fetch(`${MOCK_URL}${path}`, {
+    method,
+    data,
+    headers: { 'X-Api-Key': MOCK_TOKEN },
+  })
+  if (!response.ok()) {
+    throw new Error(`mock ${method} ${path} -> ${response.status()} ${await response.text()}`)
+  }
+  return response.json()
+}
+
+test('delivery loop: red receipt, authorized sync, green handoff and ledger', async ({ page }) => {
+  test.setTimeout(120_000)
+  const consoleErrors: string[] = []
+  const serverErrors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
+      consoleErrors.push(message.text())
+    }
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+  page.on('response', (response) => {
+    if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`)
+  })
+
+  await page.goto('/login')
+  await page.locator('input[autocomplete="username"]').fill('admin')
+  await page.locator('input[type="password"]').fill('admin-pass')
+  await page.getByRole('button', { name: /登录|Sign in/ }).click()
+  await expect(page.locator('.page-header').first()).toBeVisible()
+
+  const key = `DLV${Date.now().toString().slice(-6)}`
+  await api(page, 'POST', '/api/projects', {
+    key,
+    name: `交付闭环 ${key}`,
+    profile: 'electrical',
+    work_mode: 'delivery',
+    visibility: 'members',
+    plan_start_date: day(0),
+    target_date: day(20),
+  })
+  const project = await api(page, 'GET', `/api/projects/${key}`)
+  const statuses = Object.fromEntries(
+    (project.statuses as { name: string; id: number }[]).map((row) => [row.name, row.id]),
+  )
+  const me = (await api(page, 'GET', '/api/auth/me')).user.id as number
+  const created = await api(page, 'POST', '/api/issues', {
+    project: key,
+    type: 'requirement',
+    title: '[E2E] 软件联调交接',
+    description: '本地合成交付链路，不含企业数据。',
+    due_date: day(9),
+    assignee_id: me,
+    tester_id: me,
+    involves_software: true,
+    software_jira_key: 'SWJIRA-2048',
+    software_owner_id: me,
+    update_scope: ['合成联调接口'],
+    verify_method: '本地合成上机验证',
+  })
+  const issueKey = created.key as string
+
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { status_id: statuses['方案讨论'] })
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, {
+    scheme_note: '合成接口保留现有数据映射和本地联调步骤。',
+  })
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { scheme_action: 'submit' })
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, {
+    electrical_scheme_ok: true,
+    process_scheme_ok: true,
+    software_scheme_ok: true,
+  })
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { status_id: statuses['研发中'] })
+
+  const mock = await mockApi(page, 'GET', '/api/mock/issues')
+  const row = mock.issues.find((item: { key: string }) => item.key === 'SWJIRA-2048')
+  await mockApi(page, 'POST', '/api/mock/issues/SWJIRA-2048', {
+    status: '待上机验证',
+    expected_version: row.version,
+    expected_generation: row.generation,
+  })
+  await api(page, 'POST', `/api/issues/${issueKey}/software-jira/refresh`)
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { status_id: statuses['开发完成'] })
+
+  await page.goto(`/issues/${issueKey}`)
+  const panel = page.getByTestId('delivery-loop')
+  await expect(panel).toBeVisible()
+  const handoffStage = page.getByTestId('delivery-stage-stage_3_software_handoff')
+  await expect(handoffStage).toContainText('受阻')
+
+  await page.getByTestId('delivery-advance-stage_3_software_handoff').click()
+  const preview = page.getByTestId('delivery-preview')
+  await expect(preview).toBeVisible()
+  await expect(preview).toBeFocused()
+  await expect(preview).toContainText('已被门禁阻止')
+  await expect(preview).toContainText('TEST_FIELDS_REQUIRED')
+  await expect(preview).toContainText('verify_criteria')
+  await expect(page.getByTestId('delivery-confirm')).toBeDisabled()
+
+  // A fresh ready snapshot gives the authorized partial sync; standards are
+  // still missing so the status must not move.
+  const fresh = await mockApi(page, 'GET', '/api/mock/issues')
+  const freshRow = fresh.issues.find((item: { key: string }) => item.key === 'SWJIRA-2048')
+  await mockApi(page, 'POST', '/api/mock/issues/SWJIRA-2048', {
+    due_date: day(12),
+    expected_version: freshRow.version,
+    expected_generation: freshRow.generation,
+  })
+
+  await page.getByTestId('delivery-advance-stage_3_software_handoff').click()
+  await expect(preview).toContainText('可安全确认')
+  await expect(preview).toContainText('请补齐测试资料')
+  const syncConfirm = page.getByTestId('delivery-confirm')
+  await expect(syncConfirm).toBeEnabled()
+  await syncConfirm.click()
+  await expect(page.getByText('仅同步软件快照，未转测').first()).toBeVisible()
+
+  const synced = await api(page, 'GET', `/api/issues/${issueKey}`)
+  expect(synced.status.name).toBe('开发完成')
+  expect(synced.software_ready).toBe(true)
+
+  // Snapshot is now synced; with standards still missing the only intent is a
+  // red receipt and the status must not move.
+  await page.getByTestId('delivery-advance-stage_3_software_handoff').click()
+  await expect(preview).toContainText('已被门禁阻止')
+  await expect(preview).toContainText('TEST_FIELDS_REQUIRED')
+  await expect(preview).toContainText('verify_criteria')
+  await expect(page.getByTestId('delivery-confirm')).toBeDisabled()
+
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { verify_criteria: '上机结果稳定' })
+  await page.reload()
+  await expect(page.getByTestId('delivery-loop')).toBeVisible()
+  await page.getByTestId('delivery-advance-stage_3_software_handoff').click()
+  await expect(page.getByTestId('delivery-preview')).toContainText('可安全确认')
+  await page.getByTestId('delivery-confirm').click()
+  await expect(page.getByText('交接已执行，证据链已记录。').first()).toBeVisible()
+
+  const moved = await api(page, 'GET', `/api/issues/${issueKey}`)
+  expect(moved.status.name).toBe('测试中')
+  await expect(page.getByTestId('delivery-stage-stage_3_software_handoff')).toContainText('已完成')
+  await expect(page.getByTestId('delivery-loop')).toContainText('状态已流转')
+
+  await page.goto(`/projects/${key}/summary`)
+  await expect(page.getByTestId('metrics-card')).toBeVisible()
+  await expect(page.getByTestId('metrics-card')).toContainText('交付效能指标')
+  await page.getByTestId('ledger-verify').click()
+  await expect(page.getByTestId('ledger-shield')).toBeVisible()
+  await expect(page.getByTestId('ledger-shield')).toContainText('证据链校验通过')
+  await expect(page.locator('[data-testid^="ledger-entry-"]').first()).toBeVisible()
+
+  await page.locator('a[href*="timeline?cascade=1"]').click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}/timeline\\?cascade=1`))
+  await expect(page.getByText('进度链改期建议').first()).toBeVisible()
+
+  expect(serverErrors, serverErrors.join('\n')).toEqual([])
+  expect(consoleErrors, consoleErrors.join('\n')).toEqual([])
+})

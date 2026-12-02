@@ -187,26 +187,24 @@ export function SummaryPage() {
         />
       </div>
 
-      {delivery && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-            gap: 14,
-            marginBottom: 14,
-            alignItems: 'start',
-          }}
-        >
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+          gap: 14,
+          marginBottom: 14,
+          alignItems: 'start',
+        }}
+      >
+        <Suspense fallback={<Spinner center />}>
+          <DeliveryMetricsCard projectKey={key} />
+        </Suspense>
+        {isAdmin && (
           <Suspense fallback={<Spinner center />}>
-            <DeliveryMetricsCard projectKey={key} />
+            <DeliveryLedgerCard projectKey={key} />
           </Suspense>
-          {isAdmin && (
-            <Suspense fallback={<Spinner center />}>
-              <DeliveryLedgerCard projectKey={key} />
-            </Suspense>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="summary-grid">
         {delivery && (

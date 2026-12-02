@@ -367,6 +367,7 @@ function SchemeCard({
 }) {
   const { user, toast, openIssue } = useApp()
   const patch = usePatchIssue(issue.key)
+  const client = useQueryClient()
   const [askUnlock, setAskUnlock] = useState(false)
   const [busy, setBusy] = useState(false)
   const [conflicts, setConflicts] = useState<SchemeConflict[]>([])
@@ -395,6 +396,7 @@ function SchemeCard({
       onSuccess: () => {
         setAskUnlock(false)
         setConflicts([])
+        client.invalidateQueries({ queryKey: ['delivery-loop', issue.key] })
       },
       onError: (err) => {
         const apiError = err as ApiError

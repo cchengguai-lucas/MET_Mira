@@ -1,6 +1,6 @@
 import '../deliveryLocales'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useApp } from '../context'
@@ -43,6 +43,17 @@ export function advanceBody(
         receipt_token: token,
       }
     : { action: action.action, dry_run: true }
+}
+
+export function isSyncOnlyResult(
+  result: Pick<DeliveryAdvanceResult, 'preview_intent' | 'outcome' | 'effects'>,
+) {
+  if (result.preview_intent === 'sync_only') return true
+  return (
+    result.outcome === 'partial' &&
+    result.effects.snapshot_saved === true &&
+    result.effects.status_changed !== true
+  )
 }
 
 function Stage({ stage, index, current }: { stage: DeliveryLoopStage; index: number; current: boolean }) {
@@ -88,8 +99,14 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const previewRef = useRef<HTMLDivElement>(null)
+  const forbidden = query.error instanceof ApiError && query.error.status === 403
 
-  const data = query.data
+  useEffect(() => {
+    if (preview) previewRef.current?.focus()
+  }, [preview])
+
+  const data = forbidden ? undefined : query.data
 
   const runPreview = async (next: DeliveryLoopAction) => {
     setBusy(next.action)
@@ -118,12 +135,11 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
         `/api/issues/${issueKey}/delivery-loop/advance`,
         advanceBody(pendingAction, preview.receipt_token, preview.issue_version),
       )
-      const syncOnly = result.preview_intent === 'sync_only'
-      const message =
-        result.outcome === 'applied'
-          ? syncOnly
-            ? t('仅同步软件快照，未转测')
-            : t('交接已执行，证据链已记录。')
+      const syncOnly = isSyncOnlyResult(result)
+      const message = syncOnly
+        ? t('仅同步软件快照，未转测')
+        : result.outcome === 'applied'
+          ? t('交接已执行，证据链已记录。')
           : result.outcome === 'noop'
             ? t('未发生改变')
             : t('交接部分执行，请查看阶段状态。')
@@ -137,7 +153,7 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
       await queryClient.invalidateQueries({ queryKey: ['activity', issueKey] })
       if (currentProject) {
         await queryClient.invalidateQueries({ queryKey: ['delivery-metrics', currentProject] })
-        await queryClient.invalidateQueries({ queryKey: ['delivery-ledger', currentProject] })
+        await queryClient.invalidateQueries({ queryKey: ['ledger', currentProject] })
       }
     } catch (caught) {
       const apiError = caught as ApiError
@@ -153,7 +169,13 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
   }
 
   if (query.isLoading) return <div className="card card-pad col">{t('加载交付闭环…')}</div>
-  if (!data) return <div className="card card-pad col">{(query.error as Error)?.message}</div>
+  if (!data) {
+    return (
+      <div className={forbidden ? 'card card-pad col callout danger' : 'card card-pad col'} role="alert">
+        {tServer((query.error as Error)?.message)}
+      </div>
+    )
+  }
 
   return (
     <div className="card card-pad col" data-testid="delivery-loop">
@@ -221,7 +243,15 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
       )}
 
       {preview && (
-        <div className="col" data-testid="delivery-preview">
+        <div
+          className="col"
+          data-testid="delivery-preview"
+          ref={previewRef}
+          tabIndex={-1}
+          role="region"
+          aria-live="polite"
+          aria-label={t('副作用预演回执')}
+        >
           {preview.receipt && <ActionReceipt receipt={preview.receipt} />}
           {preview.reasons.length > 0 && (
             <div className="small faint">

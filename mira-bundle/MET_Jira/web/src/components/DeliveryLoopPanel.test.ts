@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceBody } from './DeliveryLoopPanel'
+import { advanceBody, isSyncOnlyResult } from './DeliveryLoopPanel'
 import type { DeliveryLoopAction } from '../types'
 
 const action = (name: string): DeliveryLoopAction => ({
@@ -8,6 +8,12 @@ const action = (name: string): DeliveryLoopAction => ({
   allowed: true,
   reason: null,
   href: null,
+})
+
+const result = (outcome: 'applied' | 'partial' | 'noop', effects: Record<string, unknown>) => ({
+  outcome,
+  effects,
+  preview_intent: null,
 })
 
 describe('advanceBody', () => {
@@ -25,5 +31,29 @@ describe('advanceBody', () => {
       expected_version: 7,
       receipt_token: 'token-1',
     })
+  })
+})
+
+describe('isSyncOnlyResult', () => {
+  it('detects the partial sync that saves a snapshot without moving status', () => {
+    expect(
+      isSyncOnlyResult(
+        result('partial', { snapshot_saved: true, status_changed: false }),
+      ),
+    ).toBe(true)
+  })
+
+  it('does not treat a partial handoff that moved status as sync only', () => {
+    expect(
+      isSyncOnlyResult(
+        result('partial', { snapshot_saved: true, status_changed: true }),
+      ),
+    ).toBe(false)
+  })
+
+  it('does not treat a fully applied handoff as sync only', () => {
+    expect(
+      isSyncOnlyResult(result('applied', { snapshot_saved: true, status_changed: true })),
+    ).toBe(false)
   })
 })

@@ -595,3 +595,49 @@ def test_postgres_parallel_confirmation_applies_once(pg_app, pg):
     finally:
         for client in clients:
             client.__exit__(None, None, None)
+
+
+def test_postgres_delivery_settlement_is_exactly_once(pg_app):
+    """I1 settlement under PostgreSQL row locks: one receipt, one transition, one ledger row."""
+    from test_software_readiness import VERIFY, _confirm_scheme, _ids, _issue, _to
+
+    clients = [_client(pg_app), _client(pg_app)]
+    try:
+        admin = clients[0]
+        ids = _ids(admin)
+        actor = admin.get("/api/auth/me").json()["user"]["id"]
+        key = _issue(admin, tester_id=actor, **VERIFY)["key"]
+        _to(admin, key, "方案讨论", ids=ids)
+        _confirm_scheme(admin, key)
+        route = f"/api/issues/{key}/delivery-loop/advance"
+        ledger_url = "/api/projects/ELEC/ledger"
+        assert admin.get(f"{ledger_url}/verify").json()["total"] == 0
+        preview = admin.post(route, json={"action": "advance_status", "dry_run": True}).json()
+        assert preview["receipt"]["status"] == "ready"
+        confirm = {
+            "action": "advance_status",
+            "dry_run": False,
+            "receipt_token": preview["receipt_token"],
+            "expected_version": preview["issue_version"],
+        }
+        responses = _concurrent([
+            lambda client=client: client.post(route, json=confirm) for client in clients
+        ])
+        assert sorted(response.status_code for response in responses) == [200, 409]
+        winner = next(response for response in responses if response.status_code == 200)
+        loser = next(response for response in responses if response.status_code == 409)
+        assert winner.json()["resulting_status_id"] == ids["研发中"]
+        assert loser.json()["code"] in {"world_state_drifted", "STALE_WRITE"}
+        current = admin.get(f"/api/issues/{key}").json()
+        assert current["status"]["id"] == ids["研发中"]
+        assert current["lock_version"] == preview["issue_version"] + 1
+        verified = admin.get(f"{ledger_url}/verify").json()
+        assert (verified["valid"], verified["total"], verified["head_seq"]) == (True, 1, 1)
+        entries = admin.get(ledger_url).json()["entries"]
+        assert [row["event_type"] for row in entries] == ["handoff_advanced"]
+        activity = admin.get(f"/api/issues/{key}/activity").json()["activity"]
+        handoffs = [row for row in activity if row["action"] == "delivery_handoff"]
+        assert len(handoffs) == 1
+    finally:
+        for client in clients:
+            client.__exit__(None, None, None)

@@ -154,14 +154,14 @@ def test_postgres_pool_settings_are_parameterized(monkeypatch):
         config.get_settings.cache_clear()
 
 
-def test_migration_0032_is_head_and_models_define_indexes():
+def test_migration_0033_is_head_and_models_define_indexes():
     from backend import models  # noqa: F401 - register metadata
     from backend.db import Base
 
     root = Path(__file__).parents[2]
     cfg = Config(str(root / "alembic.ini"))
     cfg.set_main_option("script_location", str(root / "backend" / "migrations"))
-    assert ScriptDirectory.from_config(cfg).get_current_head() == "0032"
+    assert ScriptDirectory.from_config(cfg).get_current_head() == "0033"
 
     expected = {
         "sprints": {"uq_sprints_project_active"},

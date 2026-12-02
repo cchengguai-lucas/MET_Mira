@@ -1,7 +1,7 @@
 import '../deliveryLocales'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { t, tServer } from '../i18n'
 import { fmtDateTime } from '../labels'
 import { Tabs } from './ui'
@@ -103,7 +103,8 @@ export function DeliveryLedgerCard({ projectKey }: { projectKey: string }) {
     queryFn: () => api.get<LedgerPage>(`/api/projects/${projectKey}/ledger?limit=100`),
   })
 
-  const entries = ledgerEntriesForTab(ledger.data?.entries ?? [], tab)
+  const forbidden = ledger.error instanceof ApiError && ledger.error.status === 403
+  const entries = ledger.isError ? [] : ledgerEntriesForTab(ledger.data?.entries ?? [], tab)
   const stale = Boolean(verified && ledger.data && verified.head_seq !== ledger.data.snapshot.head_seq)
   const verify = async () => {
     setChecking(true)
@@ -126,15 +127,17 @@ export function DeliveryLedgerCard({ projectKey }: { projectKey: string }) {
           <div className="small faint">{t('哈希链式记录，任何篡改都会在断点处暴露。')}</div>
         </div>
         <span className="spacer" />
-        <button
-          type="button"
-          className="btn sm primary"
-          onClick={verify}
-          disabled={checking}
-          data-testid="ledger-verify"
-        >
-          {checking ? t('校验中…') : t('校验证据链')}
-        </button>
+        {!forbidden && (
+          <button
+            type="button"
+            className="btn sm primary"
+            onClick={verify}
+            disabled={checking}
+            data-testid="ledger-verify"
+          >
+            {checking ? t('校验中…') : t('校验证据链')}
+          </button>
+        )}
       </div>
 
       {verified && stale && (

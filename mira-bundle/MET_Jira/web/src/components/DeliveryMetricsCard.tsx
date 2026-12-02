@@ -1,7 +1,7 @@
 import '../deliveryLocales'
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../api'
-import { t } from '../i18n'
+import { api, ApiError } from '../api'
+import { t, tServer } from '../i18n'
 
 export interface RateMetric {
   numerator: number
@@ -65,7 +65,8 @@ export function DeliveryMetricsCard({ projectKey }: { projectKey: string }) {
     queryKey: ['delivery-metrics', projectKey],
     queryFn: () => api.get<DeliveryMetrics>(`/api/projects/${projectKey}/delivery-metrics`),
   })
-  const data = query.data
+  const forbidden = query.error instanceof ApiError && query.error.status === 403
+  const data = forbidden ? undefined : query.data
   const ongoing = data?.work_mode === 'ongoing'
 
   return (
@@ -74,14 +75,18 @@ export function DeliveryMetricsCard({ projectKey }: { projectKey: string }) {
         <div style={{ minWidth: 0 }}>
           <h3 style={{ margin: '0 0 2px', fontSize: 15 }}>{t('交付效能指标')}</h3>
           <div className="small faint">
-            {data ? t('统计口径：{cohort} · 更新于 {as_of}', { cohort: data.cohort, as_of: data.as_of.slice(0, 16).replace('T', ' ') }) : t('加载中…')}
+            {data ? t('统计口径：{cohort} · 更新于 {as_of}', { cohort: data.cohort, as_of: data.as_of.slice(0, 16).replace('T', ' ') }) : forbidden ? '' : t('加载中…')}
           </div>
         </div>
         <span className="spacer" />
         {data && <span className="pill">{t('{n} 个可见问题', { n: data.visible_issue_count })}</span>}
       </div>
 
-      {query.isError && <div className="small faint">{(query.error as Error).message}</div>}
+      {query.isError && (
+        <div className={forbidden ? 'callout danger' : 'small faint'} role="alert">
+          {tServer((query.error as Error).message)}
+        </div>
+      )}
       {data && (
         <>
           <div className="summary-counts" style={{ marginTop: 10 }}>

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError, streamPost } from '../api'
@@ -108,6 +108,7 @@ export function AiPanel({ open }: { open: boolean }) {
   const location = useLocation()
   const panel = useRef<HTMLDivElement>(null)
   const invalidate = useInvalidateIssues()
+  const client = useQueryClient()
   const [entries, setEntries] = useState<Entry[]>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '[]') as Entry[]
@@ -253,6 +254,9 @@ export function AiPanel({ open }: { open: boolean }) {
         return
       }
       invalidate()
+      for (const key of ['delivery-loop', 'delivery-metrics', 'ledger']) {
+        client.invalidateQueries({ queryKey: [key] })
+      }
       toast(t('已执行'), 'success')
     } catch (err) {
       const apiError = err as ApiError

@@ -175,4 +175,10 @@ export const deliveryServer: Record<string, string> = {
   '未配置软件 Jira Relay': 'Software Jira Relay is not configured',
   '暂时无法访问软件 Jira Relay': 'Software Jira Relay is unreachable',
   '软件 Jira Relay 响应无效': 'Software Jira Relay returned an invalid response',
+  SCHEDULE_OUT_OF_SCOPE: 'Schedule analysis does not apply to this issue',
+  SCHEDULE_CYCLE: 'The schedule graph has a dependency cycle',
+  SCHEDULE_DATES_MISSING: 'The schedule graph lacks dates',
+  SCHEDULE_RISK_DETECTED: 'The baseline shows a schedule risk',
+  SCHEDULE_BASELINE_MISSING: 'No baseline is available for comparison',
+  SCHEDULE_BASELINE_ISSUE_MISSING: 'The issue is missing from the baseline',
 }
