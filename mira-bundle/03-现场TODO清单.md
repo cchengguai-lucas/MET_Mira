@@ -61,7 +61,7 @@
 - [ ] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
   - [ ] 后端专项 `pytest`（10 类边界 + PostgreSQL I1 结算 + **I2-L1 矛盾拦截 409** + **I4 门禁差分测试**）；
   - [ ] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts`）；
-  - [ ] 执行 `/code-review` + `Chrome DevTools` 实测 + 排查基线 2 条遗留单测，将问题交回 Dev 修复并复测全绿；
+  - [ ] 执行 `/code-review` + `Chrome DevTools` 实测 + 排查基线 2 条遗留单测，将问题（含前端 3 处缓存刷新与 **Windows 演示脚本移除 `fcntl`/`os.getuid` 强依赖**）交回 Dev 修复并复测全绿；
   - [ ] 执行 `record_meta_handoff.py` 把 4-Agent 交接记录写入证据链并校验全绿，记录末端 `head_seq`/`head_hash`。
 - [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含回流修复前后对照、先例声明、已知局限与适用条件），全绿后 `git commit`（附 `head_hash` 外部锚点）并 push 分支备份。
 

@@ -241,6 +241,7 @@
      * `DeliveryLoopPanel.tsx` 失效键名 `['delivery-ledger', currentProject]` 与 `DeliveryLedgerCard.tsx` 查询键 `['ledger', projectKey]` 不一致，导致弹窗确认交接后 `Summary` 证据链不自动刷新；
      * `IssueDetail.tsx`（`SchemeCard` 通过 `usePatchIssue` 提交方案会签后）未同步失效 `['delivery-loop', issue.key]`，导致 L0 影响域提示 `SchemeReviewNotice` 不立即显示；
      * `AiPanel.tsx` 确认写操作后仅调 `useInvalidateIssues()`，未同步失效 `delivery-loop` / `delivery-metrics` / `ledger`；
+   - **Windows 本机脚本兼容性补齐（必修）**：`scripts/demo/seed_competition_sandbox.py` 与 `scripts/demo/record_meta_handoff.py` 当前直接 `import fcntl` 并使用 `os.getuid()`、`st_mode & 0o077`、`os.O_NOFOLLOW`（Windows Python 不支持，运行直接报错）。需改为：仅在 POSIX（`os.name == "posix"`）走 `fcntl` + uid/mode 校验，Windows 下改用 `msvcrt.locking`（或线程/文件锁）并跳过 `getuid` / `O_NOFOLLOW`（`getattr(os, "O_NOFOLLOW", 0)`），同时保留路径位于系统 `tempdir` 内且非 symlink 校验；并在 `02-backend-handoff.md` / `04` 注明 Windows PowerShell 启动命令（`.venv\Scripts\python.exe`）。
    - 同步排查赛前基线遗留差异（如 `test_help_kb.py`；并确认 `02-backend-handoff.md` 中 `no_op` 文案与后端实际 `"noop"` 字段一致）；
    - 将所有真实缺陷整理为问题单交回 Dev 修复（独立 fix commit），再由 QA 复测至全绿！
 4. 执行 `scripts/demo/record_meta_handoff.py` 将本次 4 个 Agent 的交接文档哈希、Commit SHA 与测试结论写入交付证据链，验证 `/ledger/verify` 全绿，并将最终 `head_seq` 与 `head_hash` 记入交接报告与最终 commit message（防尾部截断外部锚点）。
