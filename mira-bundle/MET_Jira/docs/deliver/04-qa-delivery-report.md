@@ -65,7 +65,7 @@ E2E 全程监听 `console`、`pageerror` 与所有 `>=500` 响应，测试结束
 
 ## 3. 端到端流程（`web/e2e/competition-delivery-loop.spec.ts`）
 
-固定端口 `PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820`，`webServer` 同时拉起后端与 loopback Mock Relay，并将 `NO_PROXY` 收紧为 `127.0.0.1,localhost`（httpx 会把 `[::1]` 条目当作 URL 模式而报 `Invalid port`）。Windows PowerShell 等价启动：`$env:METJIRA_E2E_PORT="18820"; $env:MIRA_SANDBOX_PASSWORD="synthetic-pass"; .venv\Scripts\python.exe scripts/demo/seed_competition_sandbox.py --reset --sandbox-dir $env:TEMP\mira-sandbox --mock-url http://127.0.0.1:18821`（先设置 `$env:MIRA_MOCK_JIRA_TOKEN`，脚本不再依赖 bash 或 POSIX 独占 API）。
+固定端口 `PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820`，`webServer` 同时拉起后端与 loopback Mock Relay，并将 `NO_PROXY` 收紧为 `127.0.0.1,localhost`（httpx 会把 `[::1]` 条目当作 URL 模式而报 `Invalid port`）。Windows PowerShell 等价启动：`$env:PATH = "$PWD\..\.venv\Scripts;$env:PATH"; $env:METJIRA_E2E_PORT="18820"; npx playwright test e2e/competition-delivery-loop.spec.ts`；无 `.env` 沙箱重建示例：`$env:MIRA_MOCK_JIRA_TOKEN="<synthetic>"; $env:MIRA_SANDBOX_PASSWORD="synthetic-pass"; .venv\Scripts\python.exe scripts/demo/seed_competition_sandbox.py --reset --sandbox-dir $env:TEMP\mira-sandbox --mock-url http://127.0.0.1:18821`（脚本不再依赖 bash 或 POSIX 独占 API）。
 
 流程与断言：
 
