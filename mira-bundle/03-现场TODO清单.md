@@ -21,47 +21,46 @@
   - 前端：`i18n:check` / `typecheck` / `vitest` (33/33) / `build` (`579.9/580 kB`) 全绿；
   - 后端：`pytest` 326 passed / 8 skipped / 2 处赛前既有失败（`test_help_kb.py` 标题文本差异、`test_software_readiness.py` 初始状态校验，已如实记录，可在赛时由 QA Agent 一并排查验证）。
 - [x] **确认 Playwright 浏览器就绪**：Chromium 已装入 `~/Library/Caches/ms-playwright/`，`e2e/login.spec.ts` 冒烟 3/3 通过（运行 E2E 时带 `PATH="../.venv/bin:$PATH"`）。
-- [ ] **打赛前基线 Git Tag**：提交赛前文档并打 `baseline-pre-comp` 标签推送 GitHub，作为开赛核验起点。
-- [ ] **在 Qoder 中打开工程并安装 4 个核心 Plugin**：`Superpowers`、`Architecture Visualization`、`Design Review`（/ `Chrome DevTools`）、`PPT`，同时确认内置 Multiagent 与 `/code-review` 可用。
+- [x] **打赛前基线 Git Tag**：`baseline-pre-comp`（`4e63712`）已打标并推送 GitHub，作为开赛核验起点。
+- [x] **在 Qoder 中打开工程并安装 4 个核心 Plugin**：`Superpowers`、`Architecture Visualization`、`Design Review`（/ `Chrome DevTools`）、`PPT`，同时确认内置 Multiagent 与 `/code-review` 可用。
 - [ ] **开赛前确认官方边界**：确认《05 节》中“参赛作品自身调用外部模型 API”的官方口径（如限海外 API，立即在 `/settings/llm` 秒切本地 Ollama 或百炼）。
 
 ---
 
 ## 阶段二：规定开发时段（12 月 2 日 14:00 — 12 月 3 日 10:30，全程 Qoder 内置多 Agent）
 
-> **核心主需求（Epic）**：《为 Mira 软硬件研发平台构建「多阶段交付交接闭环」与可复现验证体系》
+> **核心主需求（Epic v2 · 方向 1 升级版）**：《为 Mira 软硬件协同研发平台构建「耦合交付沙盘：变更冲击波推演 × 帕累托恢复求解器 × 契约漂移门禁」》
 > 详细指令与 4-Agent 分工契约见 `06-Qoder多Agent开发计划.md`。
 
-### Milestone 1：开赛建分支 & Agent A 需求分析与架构拆解（12/2 14:00—15:10）
-- [ ] 拉出赛事开发分支：`git checkout -b feat/deliver-loop`（基线为 `baseline-pre-comp`）。
-- [ ] 向技术组报备初始项目版本（Commit SHA）与本轮主需求。
-- [ ] 在 Qoder 中喂入 `02-技术清单.md` 与 `06-Qoder多Agent开发计划.md`，由 **Agent A（需求分析与架构 Agent）** 配合 `Superpowers` + `Architecture Visualization` 产出 `docs/deliver/01-prd-architecture.md`（PRD、架构/状态机图、API 契约、边界测试用例清单）。
-- [ ] 截图留存 Qoder Agent A 过程记录，`git commit -m "docs(deliver): add PRD, state machine and API contract by Agent A"`。
+### Milestone 1：开赛建分支 & Agent A 需求升级与架构拆解（12/2 14:00—15:10）
+- [x] 拉出赛事开发分支：`git checkout -b feat/deliver-loop`（基线为 `baseline-pre-comp`）。
+- [x] **Agent A v1 初版 PRD（`2cbe741`）已产出并保留历史**。
+- [ ] 向技术组报备初始项目版本（`4e63712`）与升级后主需求。
+- [ ] 在 Qoder 中喂入更新后的 `06-Qoder多Agent开发计划.md`（**指令 1B**），由 **Agent A** 配合 `Superpowers` + `Architecture Visualization` 将 `docs/deliver/01-prd-architecture.md` **增量升级至 v2**（补充耦合图、`Contract Drift`、`delivery-simulate` / `delivery-recover` 契约与 10 类边界用例），`git commit` 留痕。
+- [ ] 截图留存 Qoder Agent A v1→v2 升级过程记录。
 
-### Milestone 2：Agent B 后端交接编排 + Mock 软件 Jira Relay + 效能统计（12/2 15:10—18:30）
-- [ ] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`，实现：
-  - [ ] `scripts/demo/mock_software_jira.py`（`/api/jira/relay?key=` + 一键将软件单推进至「待上机验证」或改截止日的控制台/API）；
-  - [ ] 多阶段交付交接编排服务与 API（串联起草查重 → 三方方案门禁/变更审查 → 软件就绪自动交接 → 排期级联改期建议，含确认卡片与审计留痕）；
-  - [ ] 交付闭环效能聚合接口（交接耗时、AI 确认采纳率、门禁拦截次数、排期风险处置率）；
-  - [ ] 联调 `.env` 中 `METJIRA_SOFTWARE_JIRA_URL=http://127.0.0.1:18787` 实测自动转测。
-- [ ] 产出交接文档 `docs/deliver/02-backend-handoff.md`，跑通 `ruff check` 与基础接口冒烟。
-- [ ] 截图留存 Qoder Agent B 记录，`git commit`。
+### Milestone 2：Agent B 耦合交付图/求解器引擎 + Mock Jira + 效能统计（12/2 15:10—18:45）
+- [ ] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`（v2），实现：
+  - [ ] `backend/services/delivery_graph.py` & `delivery_loop.py`（三层耦合图、`Contract Drift` 契约漂移比对、反事实推演 `delivery-simulate`（不写库 + 离线可用）、3 方案帕累托恢复求解器、乐观锁原子落地 `delivery-recover`、交接投影与主动动作）；
+  - [ ] `scripts/demo/mock_software_jira.py`（`/api/jira/relay?key=` + 一键「模拟协议变更/延期触发 Contract Drift」+ 一键推至「待上机验证」+ 重置）；
+  - [ ] `scripts/demo/seed_competition_sandbox.py --reset`（耦合阻塞链 + 已锁定契约指纹 + `ongoing` 剥离目标项目 + 效能样本）；
+  - [ ] `GET /api/projects/{key}/delivery-metrics`（含契约漂移拦截统计）。
+- [ ] 产出交接文档 `docs/deliver/02-backend-handoff.md`，跑通 `ruff check` 与基础接口冒烟，截图留存，`git commit`。
 
-### Milestone 3：Agent C 前端交接追踪视图 & 效能观测看板（12/2 19:30—21:15）
-- [ ] 由 **Agent C（前端开发 Agent）** 承接 `01` 与 `02` 交接文档，实现：
-  - [ ] 交付交接追踪视图 / 阶段状态卡片（展示各阶段责任角色、门禁状态、下一步动作与审计记录）；
-  - [ ] 交付效能观测指标卡片（采纳率、拦截次数、交接耗时、风险处置率）；
-  - [ ] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `< 580 kB`。
-- [ ] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，调用 `Design Review` 完成 UI 审查，跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`。
-- [ ] 截图留存 Qoder Agent C 记录，`git commit`。
+### Milestone 3：Agent C 前端冲击波沙盘 + 交接面板 + 效能看板（12/2 19:30—21:30）
+- [ ] 由 **Agent C（前端开发 Agent）** 承接 `01`（v2）与 `02` 交接文档，实现（全部懒加载）：
+  - [ ] `DeliveryBlastSandbox.tsx`（SVG 耦合图 + 突发变更推演高亮冲击波 + 3 套恢复方案对比与一键原子落地）；
+  - [ ] `DeliveryLoopPanel.tsx`（4 阶段交接状态 + `Contract Drift` Diff 警报 + 主动动作 + 审计轨迹）；
+  - [ ] `DeliveryMetricsCard.tsx`（4 项量化指标 + `ongoing` 隔离提示）；
+  - [ ] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `<= 580 kB`。
+- [ ] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，调用 `Design Review` 完成 UI 审查，跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，截图留存，`git commit`。
 
-### Milestone 4：Agent D 专项测试、Playwright E2E 与边界问题修复（12/2 21:15—23:15，次日 07:30—08:30 收尾）
+### Milestone 4：Agent D 10 类边界单测 + Playwright E2E + 回流修复（12/2 21:30—23:30，次日 07:30—08:30 收尾）
 - [ ] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
-  - [ ] 后端专项 `pytest`（覆盖：正常交接闭环、三方门禁拦截 + 实质变更自动重签、非测试角色越权拒绝、排期改期 `stale` token 并发冲突、Mock Jira 自动转测）；
+  - [ ] 后端专项 `pytest`（覆盖 10 类场景：耦合图、契约漂移检测、simulate 不写库、求解器 3 方案、recover 原子落地与拆单、并发 `stale` 冲突、越权 403、会签催办/重签、`ongoing` 隔离、指标聚合）；
   - [ ] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts`）；
-  - [ ] **如实记录发现的边界问题并交回开发 Agent 修复验证**。
-- [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含测试结果、`/code-review` 与 `Chrome DevTools` 审查记录、修复清单、已知局限与适用条件）。
-- [ ] 全套质量门禁全绿（`ruff` + `pytest` + `typecheck` + `vitest` + `i18n:check` + `build` + E2E），`git commit` 并 push 分支备份。
+  - [ ] 执行 `/code-review` + `Chrome DevTools` 实测 + 排查基线 2 条遗留单测，将问题交回 Dev 修复并复测全绿。
+- [ ] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（含回流修复前后对照、已知局限与适用条件），全绿后 `git commit` 并 push 分支备份。
 
 ---
 
