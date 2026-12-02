@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, event, text
@@ -37,6 +38,48 @@ _FACET_AFFECTING_MODELS = {
 }
 
 
+class DeliveryIsolationError(RuntimeError):
+    """An operation attempted to leave the delivery runner's transaction."""
+
+
+_delivery_runner: ContextVar[Session | None] = ContextVar("delivery_runner", default=None)
+
+
+def reject_delivery_escape(session: Session) -> None:
+    session.info["delivery_isolation_failed"] = True
+    raise DeliveryIsolationError("Delivery runner cannot leave its transaction")
+
+
+@contextmanager
+def delivery_runner_scope(session: Session) -> Iterator[None]:
+    outer = _delivery_runner.get()
+    if outer is not None:
+        reject_delivery_escape(outer)
+    token = _delivery_runner.set(session)
+    try:
+        yield
+    finally:
+        _delivery_runner.reset(token)
+
+
+def _check_delivery_connection() -> None:
+    active = _delivery_runner.get()
+    if active is not None:
+        reject_delivery_escape(active)
+
+
+@event.listens_for(Engine, "engine_connect")
+def _guard_delivery_engine_connect(_connection: Connection) -> None:
+    _check_delivery_connection()
+
+
+@event.listens_for(Session, "after_begin")
+def _guard_delivery_session(session: Session, _transaction, _connection) -> None:
+    active = _delivery_runner.get()
+    if active is not None and session is not active:
+        reject_delivery_escape(active)
+
+
 @event.listens_for(Session, "before_flush")
 def _mark_facet_cache_dirty(session: Session, _flush_context, _instances) -> None:
     changed = (*session.new, *session.dirty, *session.deleted)
@@ -46,6 +89,8 @@ def _mark_facet_cache_dirty(session: Session, _flush_context, _instances) -> Non
 
 @event.listens_for(Session, "after_commit")
 def _invalidate_facet_cache(session: Session) -> None:
+    if session.info.get("delivery_preview") or session.in_nested_transaction():
+        return
     if session.info.pop("facet_cache_dirty", False):
         from .services.search import clear_facet_cache
 
@@ -101,6 +146,7 @@ def _make_engine(url: str) -> Engine:
 
 
 def configure(url: str | None = None) -> Engine:
+    _check_delivery_connection()
     global _engine, _SessionLocal
     _engine = _make_engine(url or get_settings().database_url)
     from .metrics import instrument_pool
@@ -111,6 +157,7 @@ def configure(url: str | None = None) -> Engine:
 
 
 def engine() -> Engine:
+    _check_delivery_connection()
     if _engine is None:
         configure()
     assert _engine is not None
@@ -118,6 +165,7 @@ def engine() -> Engine:
 
 
 def session_factory() -> sessionmaker[Session]:
+    _check_delivery_connection()
     if _SessionLocal is None:
         configure()
     assert _SessionLocal is not None
@@ -133,6 +181,8 @@ def get_db() -> Iterator[Session]:
 
 
 def is_postgres(db: Session | None = None) -> bool:
+    if db is not None and "delivery_dialect" in db.info:
+        return db.info["delivery_dialect"] == "postgresql"
     bind = db.get_bind() if db is not None else engine()
     return bind.dialect.name == "postgresql"
 

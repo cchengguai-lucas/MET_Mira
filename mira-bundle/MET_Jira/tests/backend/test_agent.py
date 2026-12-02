@@ -41,7 +41,7 @@ def _events(response) -> list[dict]:
             if line.startswith("data: ")]
 
 
-def test_workflow_agent_drafts_then_applies_after_confirmation(admin):
+def test_workflow_agent_drafts_but_does_not_offer_workflow_writes(admin):
     draft = {"待评估": ["已完成"], "已完成": ["待评估"]}
     with session_factory()() as db:
         user = db.scalar(select(User).where(User.username == "admin"))
@@ -78,19 +78,11 @@ def test_workflow_agent_drafts_then_applies_after_confirmation(admin):
             "apply_workflow",
             {"project": "ELEC", "issue_type": "task", "transitions": draft},
         )
-        assert pending["pending_action_id"]
+        assert pending["code"] == "PREVIEW_UNSUPPORTED"
+        assert "pending_action_id" not in pending
 
-    # Proposal alone changes nothing.
-    before = admin.get("/api/projects/ELEC").json()
-    assert before["workflows"]["task"] != draft
-
-    confirmed = admin.post(
-        f"/api/agent/actions/{pending['pending_action_id']}/confirm", json={}
-    )
-    assert confirmed.status_code == 200, confirmed.text
-    assert confirmed.json()["result"]["transitions"] == draft
-    after = admin.get("/api/projects/ELEC").json()
-    assert after["workflows"]["task"] == draft
+    assert admin.get("/api/projects/ELEC").json()["workflows"]["task"] != draft
+    assert admin.get("/api/agent/actions").json()["actions"] == []
 
 
 def test_intent_router_keeps_new_question_isolated(app, admin):
@@ -197,10 +189,13 @@ def test_chat_reads_and_proposes_write(admin, fake_llm):
     assert confirmed.status_code == 200, confirmed.text
     assert admin.get(f"/api/issues/{issue['key']}").json()["status"]["name"] == "方案讨论"
     again = admin.post(f"/api/agent/actions/{action['id']}/confirm", json={})
-    assert again.status_code == 400
+    assert again.status_code == 200
+    assert again.json() == confirmed.json()
+    ledger = admin.get("/api/projects/ELEC/ledger").json()
+    assert [row["event_type"] for row in ledger["entries"]] == ["agent_confirmed"]
 
 
-def test_invalid_tool_args_are_reported_back(admin, fake_llm):
+def test_unsupported_creation_variant_does_not_offer_write(admin, fake_llm):
     script, calls = fake_llm
     script += [
         _tool_call("create_issue", {"title": "x", "machines": ["不存在的机台"]}),
@@ -211,7 +206,8 @@ def test_invalid_tool_args_are_reported_back(admin, fake_llm):
         "project": "ELEC",
     }))
     result = next(e for e in events if e["type"] == "tool_result")
-    assert result["ok"] is False and "机台" in result["summary"]
+    assert result["ok"] is False and "不支持 Agent 安全预演" in result["summary"]
+    assert not any(event["type"] == "action" for event in events)
     assert admin.get("/api/agent/actions").json()["actions"] == []
 
 

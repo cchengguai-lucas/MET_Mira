@@ -162,6 +162,7 @@ def test_postgres_concurrent_bootstrap_is_idempotent(pg, monkeypatch, tmp_path):
     monkeypatch.setenv("METJIRA_SECRET", "postgres-bootstrap-test-secret")
     monkeypatch.setenv("METJIRA_AUTH_MODE", "local")
     monkeypatch.setenv("METJIRA_ADMIN_PASSWORD", "admin-pass")
+    monkeypatch.setenv("METJIRA_SEED_SAMPLE_PROJECT", "true")
     config.get_settings.cache_clear()
     db.configure(database_url)
 
@@ -476,7 +477,12 @@ def test_alembic_upgrades_empty_postgres_database(pg):
         "rate_limit_events", "ai_slot_leases",
     } <= names
     assert revision == expected_revision
-    assert lock_columns == {"issues", "sprints", "approval_requests"}
+    assert lock_columns == {
+        "issues",
+        "sprints",
+        "approval_requests",
+        "schedule_risk_events",
+    }
     assert {"token", "result"} <= import_columns
     assert "UNIQUE" in index_defs["uq_sprints_project_active"]
     assert "WHERE" in index_defs["uq_sprints_project_active"]
@@ -497,3 +503,95 @@ def test_alembic_upgrades_empty_postgres_database(pg):
             "EXPLAIN SELECT * FROM issues WHERE extra @> '{\"field\":\"value\"}'::jsonb"
         )).scalars())
         assert "ix_issues_extra_gin" in plan
+
+
+def _offer_pg(tool, args, username="admin", project="ELEC"):
+    from backend.db import session_factory
+    from backend.services import agent_tools
+
+    with session_factory()() as db:
+        actor = db.scalar(select(User).where(User.username == username))
+        return agent_tools.run_tool(agent_tools.AgentContext(db, actor, project), tool, args)
+
+
+def test_postgres_agent_preview_confirm_roundtrip(pg_app, pg):
+    client = _client(pg_app)
+    try:
+        created = client.post(
+            "/api/issues",
+            json={
+                "project": "ELEC",
+                "title": "PostgreSQL 预演结算",
+                "due_date": "2099-12-31",
+            },
+        )
+        assert created.status_code == 200, created.text
+        key = created.json()["key"]
+        proposal = _offer_pg("add_comment", {"key": key, "body": "pg-synthetic"})
+        assert proposal["pending_action_id"]
+        comments = client.get(f"/api/issues/{key}/comments").json()["comments"]
+        assert comments == []
+        confirmed = client.post(f"/api/agent/actions/{proposal['pending_action_id']}/confirm")
+        assert confirmed.status_code == 200, confirmed.text
+        assert confirmed.json()["result"] == {"key": key}
+        comments = client.get(f"/api/issues/{key}/comments").json()["comments"]
+        assert [row["body"] for row in comments] == ["pg-synthetic"]
+        entries = client.get("/api/projects/ELEC/ledger").json()["entries"]
+        assert [row["event_type"] for row in entries] == ["agent_confirmed"]
+        verified = client.get("/api/projects/ELEC/ledger/verify").json()
+        assert verified["valid"] is True and verified["total"] == 1
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_postgres_confirm_rechecks_world_state(pg_app, pg):
+    client = _client(pg_app)
+    try:
+        created = client.post(
+            "/api/issues",
+            json={
+                "project": "ELEC",
+                "title": "PostgreSQL 指纹复核",
+                "due_date": "2099-12-31",
+            },
+        ).json()
+        key = created["key"]
+        proposal = _offer_pg("add_comment", {"key": key, "body": "pg-drift"})
+        changed = client.patch(f"/api/issues/{key}", json={"title": "并发改动"})
+        assert changed.status_code == 200, changed.text
+        confirm = client.post(f"/api/agent/actions/{proposal['pending_action_id']}/confirm")
+        assert confirm.status_code == 409 and confirm.json()["code"] == "world_state_drifted"
+        assert client.get(f"/api/issues/{key}/comments").json()["comments"] == []
+        assert client.get("/api/projects/ELEC/ledger").json()["entries"] == []
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_postgres_parallel_confirmation_applies_once(pg_app, pg):
+    clients = [_client(pg_app), _client(pg_app)]
+    try:
+        created = clients[0].post(
+            "/api/issues",
+            json={
+                "project": "ELEC",
+                "title": "PostgreSQL 并发确认",
+                "due_date": "2099-12-31",
+            },
+        ).json()
+        key = created["key"]
+        proposal = _offer_pg("add_comment", {"key": key, "body": "pg-once"})
+        action_id = proposal["pending_action_id"]
+        responses = _concurrent([
+            lambda client=client: client.post(f"/api/agent/actions/{action_id}/confirm")
+            for client in clients
+        ])
+        assert [response.status_code for response in responses] == [200, 200]
+        assert responses[0].json() == responses[1].json()
+        comments = clients[0].get(f"/api/issues/{key}/comments").json()["comments"]
+        assert [row["body"] for row in comments] == ["pg-once"]
+        entries = clients[0].get("/api/projects/ELEC/ledger").json()["entries"]
+        assert [row["event_type"] for row in entries] == ["agent_confirmed"]
+        assert clients[0].get("/api/projects/ELEC/ledger/verify").json()["valid"] is True
+    finally:
+        for client in clients:
+            client.__exit__(None, None, None)

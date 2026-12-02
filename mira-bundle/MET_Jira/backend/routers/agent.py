@@ -4,7 +4,7 @@ import json
 from collections.abc import Iterator
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -24,8 +24,8 @@ from ..models import (
     User,
 )
 from ..serialize import iso
-from ..services import agent, jql_assist, llm, polish, ratelimit, workflow_assist
-from ..services.agent_tools import AgentContext, execute_action
+from ..services import agent, dry_run, jql_assist, llm, polish, ratelimit, workflow_assist
+from ..services.agent_tools import WRITE_TOOLS, AgentContext, execute_action
 from ..services.issues import IssueError, create_issue
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
@@ -37,6 +37,18 @@ class ChatIn(BaseModel):
     conversation_id: int | None = None
     client_message_id: str | None = Field(default=None, max_length=64)
     ui_context: dict[str, Any] = Field(default_factory=dict)
+
+
+async def _empty_action_body(request: Request) -> None:
+    body = await request.body()
+    if not body:
+        return
+    try:
+        if json.loads(body) == {}:
+            return
+    except (ValueError, UnicodeError):
+        pass
+    raise HTTPException(422, "操作决定只接受空请求体或空对象")
 
 
 class MemoryIn(BaseModel):
@@ -143,15 +155,38 @@ def _text_events(pieces: Iterator[str]) -> Iterator[dict[str, Any]]:
 
 
 def action_out(action: AgentAction) -> dict[str, Any]:
+    if action.tool == "open_page":
+        keys = ("destination", "project", "issue_key")
+        args = {k: action.args[k] for k in keys if k in action.args}
+        result = {k: action.result[k] for k in ("navigate", "id", "label", "path")
+                  if k in (action.result or {})}
+        receipt = None
+    else:
+        args = {"key": action.args["target"]["issue"][1]}
+        result = dry_run.card_result(action)
+        receipt = dry_run.card_receipt(action)
     return {
         "id": action.id,
         "tool": action.tool,
-        "args": action.args,
+        "args": args,
         "summary": action.summary,
         "status": action.status,
-        "result": action.result,
+        "result": result or None,
         "created_at": iso(action.created_at),
+        "receipt": receipt,
     }
+
+
+def _visible_action(db: Session, action: AgentAction, user_id: int) -> bool:
+    if action.tool == "open_page":
+        return True
+    try:
+        dry_run.frozen_intent(db, action, user_id)
+    except IssueError as error:
+        if error.status_code in {401, 403, 404} or error.code == "receipt_required":
+            return False
+        raise
+    return True
 
 
 @router.get("/status")
@@ -271,7 +306,20 @@ def chat(body: ChatIn, user_id: int = Depends(current_user_id)) -> StreamingResp
                 answer += str(event.get("text") or "")
             if event.get("type") == "error":
                 status = "error"
-            if event.get("type") != "done":
+            if event.get("type") == "action" and event["action"]["tool"] != "open_page":
+                # The LLM tool result deliberately carries no card, internal state or receipt.
+                with session_factory()() as cards_db:
+                    row = cards_db.get(AgentAction, event["action"]["id"])
+                    if (row is not None and row.user_id == user_id
+                            and _visible_action(cards_db, row, user_id)):
+                        card = action_out(row)
+                    else:
+                        card = None
+                if card is not None:
+                    yield {"type": "action", "action": card}
+            elif event.get("type") == "tool_call" and event.get("name") in WRITE_TOOLS:
+                yield {**event, "args": {}}
+            elif event.get("type") != "done":
                 yield event
         with session_factory()() as db:
             conversation = db.get(AgentConversation, conversation_id)
@@ -420,48 +468,59 @@ def submit_feedback(
 
 
 @router.get("/actions")
-def list_actions(state: str = "pending", user: User = Depends(current_user),
-                 db: Session = Depends(get_db)) -> dict:
+def list_actions(
+    response: Response, state: Literal["pending", "done", "rejected", "failed"] = "pending",
+    user: User = Depends(current_user), db: Session = Depends(get_db),
+) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
     rows = db.scalars(
         select(AgentAction).where(AgentAction.user_id == user.id, AgentAction.status == state)
         .order_by(AgentAction.id.desc()).limit(50)
     )
-    return {"actions": [action_out(a) for a in rows]}
+    return {"actions": [action_out(a) for a in rows if _visible_action(db, a, user.id)]}
 
 
-def _action(db: Session, action_id: int, user: User) -> AgentAction:
-    action = db.get(AgentAction, action_id)
-    if action is None or action.user_id != user.id:
-        raise HTTPException(404, "操作不存在")
-    return action
-
-
-@router.post("/actions/{action_id}/confirm")
-def confirm(action_id: int, _body: dict[str, Any] | None = None,
-            user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    action = _action(db, action_id, user)
-    # Confirm executes the frozen pending args; clients cannot rewrite them here.
-    try:
-        result = execute_action(AgentContext(db, user), action)
-    except IssueError as error:
-        db.rollback()
-        action = _action(db, action_id, user)
-        action.status = "failed"
-        action.result = {"error": error.message}
-        action.decided_at = utcnow()
-        db.commit()
-        raise
-    return {"action": action_out(action), "result": result}
-
-
-@router.post("/actions/{action_id}/reject")
-def reject(action_id: int, user: User = Depends(current_user),
-           db: Session = Depends(get_db)) -> dict:
-    action = _action(db, action_id, user)
+def _decide_action(
+    db: Session, user: User, action_id: int, command: str,
+) -> tuple[AgentAction, dict | None]:
+    action = dry_run.owned_action(db, action_id, user.id)
+    if action.tool != "open_page":
+        user_id = user.id
+        dry_run.frozen_intent(db, action, user_id)
+        db.rollback()  # Authoritative reads, replay and commit use one fresh write transaction.
+        return dry_run.decide(db, action_id, user_id, command)
+    if command == "repreview":
+        raise IssueError("导航操作不需要预演", 409, "receipt_required")
+    if command == "confirm":
+        return action, execute_action(AgentContext(db, user), action)
     if action.status == "pending":
         action.status = "rejected"
         action.decided_at = utcnow()
         db.commit()
+    return action, None
+
+
+@router.post("/actions/{action_id}/confirm", dependencies=[Depends(_empty_action_body)])
+def confirm(action_id: int, response: Response, user: User = Depends(current_user),
+            db: Session = Depends(get_db)) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    action, result = _decide_action(db, user, action_id, "confirm")
+    return {"action": action_out(action), "result": result}
+
+
+@router.post("/actions/{action_id}/reject", dependencies=[Depends(_empty_action_body)])
+def reject(action_id: int, response: Response, user: User = Depends(current_user),
+           db: Session = Depends(get_db)) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    action, _ = _decide_action(db, user, action_id, "reject")
+    return {"action": action_out(action)}
+
+
+@router.post("/actions/{action_id}/repreview", dependencies=[Depends(_empty_action_body)])
+def repreview(action_id: int, response: Response, user: User = Depends(current_user),
+              db: Session = Depends(get_db)) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    action, _ = _decide_action(db, user, action_id, "repreview")
     return {"action": action_out(action)}
 
 

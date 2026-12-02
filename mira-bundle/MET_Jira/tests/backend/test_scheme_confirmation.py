@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from backend.services.scheme import SchemeReview, _parse_review
 
 
@@ -273,5 +275,68 @@ def test_turning_software_on_asks_the_owner(admin):
 def test_review_parser_fails_closed():
     assert _parse_review("not json").changed is True
     parsed = _parse_review('{"changed": true, "kind": "wording", "reason": "标点"}')
-    assert parsed.changed is False
-    assert parsed.kind == "wording"
+    assert parsed.changed is True
+    assert parsed.kind == "failed"
+    assert parsed.affected_domains == ("electrical", "process", "software")
+
+
+def test_review_parser_normalizes_only_valid_material_annotations():
+    parsed = _parse_review(
+        '{"changed":true,"kind":"logic","reason":"调整信号",'
+        '"affected_domains":["software","process","software"],'
+        '"interface_changes":[" 增加告警信号 ","增加告警信号"]}'
+    )
+    assert parsed.kind == "logic"
+    assert parsed.affected_domains == ("process", "software")
+    assert parsed.interface_changes == ("增加告警信号",)
+    unsafe = _parse_review(
+        '{"changed":true,"kind":"scheme","reason":"调整信号",'
+        '"affected_domains":["process"],"interface_changes":["https://example.invalid"]}'
+    )
+    assert unsafe.kind == "scheme"
+    assert unsafe.affected_domains == ("electrical", "process", "software")
+    assert unsafe.interface_changes == ()
+
+
+def _discussing(admin, note: str) -> dict:
+    ids = _ids(admin)
+    issue = _requirement(admin)
+    _move(admin, issue["key"], "方案讨论", ids)
+    assert admin.patch(
+        f"/api/issues/{issue['key']}", json={"scheme_note": note},
+    ).status_code == 200
+    return issue
+
+
+@pytest.mark.parametrize(
+    ("note", "field"),
+    [
+        ("输出采用 24V NPN 逻辑。备用通道又要求 PNP 逻辑。", "接口电平"),
+        ("串口波特率 9600，另一路仪表波特率 115200。", "通信参数"),
+        ("上位机采用 Modbus TCP，现场仪表采用 Modbus RTU。", "通信协议"),
+    ],
+)
+def test_contradictory_interface_blocks_submit(admin, note, field):
+    issue = _discussing(admin, note)
+    blocked = admin.patch(
+        f"/api/issues/{issue['key']}", json={"scheme_action": "submit"},
+    )
+    assert blocked.status_code == 409, blocked.text
+    body = blocked.json()
+    assert body["code"] == "scheme_conflict"
+    assert field in {item["field"] for item in body["conflicts"]}
+    assert all(item["summary"] for item in body["conflicts"])
+    current = admin.get(f"/api/issues/{issue['key']}").json()
+    assert current["scheme_locked"] is False
+    assert current["scheme_confirmed_note"] == ""
+
+
+def test_consistent_interface_scheme_still_submits(admin):
+    note = "输出采用 24V NPN，RS485 Modbus RTU，波特率 9600。"
+    issue = _discussing(admin, note)
+    submitted = admin.patch(
+        f"/api/issues/{issue['key']}", json={"scheme_action": "submit"},
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["scheme_locked"] is True
+    assert submitted.json()["scheme_confirmed_note"] == note

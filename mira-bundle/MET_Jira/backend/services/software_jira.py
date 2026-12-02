@@ -10,6 +10,7 @@ move an issue that is waiting in 研发中 into testing.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from itertools import groupby
 from typing import Any, Protocol
 
 import httpx
@@ -158,6 +159,15 @@ def apply_snapshot(issue: Issue, payload: Any) -> dict[str, Any]:
     return snapshot
 
 
+def fetch_snapshot(key: str) -> dict[str, Any]:
+    try:
+        return client_from_settings().fetch(key)
+    except SoftwareJiraNotConfigured:
+        raise
+    except SoftwareJiraError as error:
+        return _error_snapshot(str(error), datetime.now(timezone.utc))
+
+
 def sync_snapshot(issue: Issue, *, required: bool = False) -> dict[str, Any] | None:
     """Pull the relay for the current key. An empty key clears the snapshot."""
     key = (issue.software_jira_key or "").strip()
@@ -165,20 +175,11 @@ def sync_snapshot(issue: Issue, *, required: bool = False) -> dict[str, Any] | N
         issue.software_jira_snapshot = None
         return None
     try:
-        snapshot = client_from_settings().fetch(key)
+        snapshot = fetch_snapshot(key)
     except SoftwareJiraNotConfigured:
         if required:
             raise
         return issue.software_jira_snapshot
-    except SoftwareJiraError as error:
-        snapshot = {
-            "assignee": None,
-            "tester": None,
-            "status": None,
-            "due_date": None,
-            "fetched_at": _now(),
-            "error": str(error),
-        }
     issue.software_jira_snapshot = snapshot
     from sqlalchemy.orm import object_session
 
@@ -549,7 +550,12 @@ def refresh_open_snapshots(
         (oldest(items), key) for key, items in groups.items() if oldest(items) <= cutoff
     )
     client = client_from_settings()
-    updated = 0
+    samples = []
+    sources = {
+        key: [(issue.project_id, issue.id, issue.lock_version, issue.software_jira_snapshot)
+              for issue in groups[key]]
+        for _, key in due[:limit]
+    }
     stopped = None
     for _, key in due[:limit]:
         try:
@@ -563,7 +569,34 @@ def refresh_open_snapshots(
                 stopped = message
                 break
             snapshot = _error_snapshot(message, moment)
-        for issue in groups[key]:
+        samples.extend((*source, key, snapshot) for source in sources[key])
+    from sqlalchemy.exc import NoResultFound
+
+    from . import ledger
+    from .concurrency import lock_versioned
+
+    updated = 0
+    ordered_samples = sorted(samples, key=lambda row: row[:2])
+    for project_id, batch in groupby(ordered_samples, key=lambda row: row[0]):
+        try:
+            ledger.lock_project_write(db, project_id)
+        except NoResultFound:
+            continue
+        project = db.get(Project, project_id, populate_existing=True)
+        if project.archived:
+            continue
+        for _, issue_id, version, previous, key, snapshot in batch:
+            try:
+                issue = lock_versioned(db, Issue, issue_id)
+            except NoResultFound:
+                continue
+            if (
+                issue.project_id != project_id or issue.lock_version != version
+                or (issue.software_jira_key or "").strip() != key
+                or issue.software_jira_snapshot != previous
+                or issue.status.category == "done"
+            ):
+                continue
             issue.software_jira_snapshot = dict(snapshot)
             if not snapshot.get("error"):
                 absorb_snapshot(db, issue)

@@ -526,8 +526,10 @@ def test_create_cannot_start_in_testing(admin):
         "project": "ELEC", "title": "不能绕过", "due_date": "2099-12-31",
         "status_id": ids["测试中"],
     })
-    assert created.status_code == 400
-    assert admin.get("/api/search", params={"jql": "text ~ 不能绕过"}).json()["total"] == 0
+    assert created.status_code == 200, created.text
+    assert created.json()["status"]["id"] == ids["待评估"]
+    saved = admin.get(f"/api/issues/{created.json()['key']}").json()
+    assert saved["status"]["id"] == ids["待评估"]
 
 
 def _xlsx(headers: list[str], rows: list[list]) -> bytes:
@@ -707,10 +709,11 @@ def test_agent_checks_the_gate_before_a_pending_action(admin):
         assert "software_ready" not in dropped and "software_jira_snapshot" not in dropped
         assert dropped["verify_method"] == "上机"
         ctx = AgentContext(db=db, user=user)
-        with pytest.raises(IssueError) as caught:
-            propose(ctx, "transition_issue", {"key": issue["key"], "status": "测试中"})
-        assert "verify_method" in caught.value.fields
-        assert db.query(AgentAction).count() == 0
+        action = propose(ctx, "transition_issue", {"key": issue["key"], "status": "测试中"})
+        receipt = action.result["receipt"]
+        assert receipt["gate_verdict"]["allowed"] is False
+        assert "verify_method" in receipt["gate_verdict"]["missing_items"]
+        assert db.query(AgentAction).count() == 1
         draft = _normalise_draft(db, project, {
             "title": "起草", "software_ready": True, "involves_software": True,
             "verify_method": "上机", "verify_criteria": "稳定",
@@ -735,8 +738,10 @@ def test_agent_checks_the_gate_before_a_pending_action(admin):
         assert payload["software_jira"]["assignee"] == "张三"
         meta = run_tool(AgentContext(db=db, user=user), "project_meta", {"project": "ELEC"})
         assert "软件已准备好" in meta["test_flow"]["software_gate"]
-        propose(AgentContext(db=db, user=user), "transition_issue",
-                {"key": issue["key"], "status": "测试中"})
+        with pytest.raises(IssueError) as caught:
+            propose(AgentContext(db=db, user=user), "transition_issue",
+                    {"key": issue["key"], "status": "测试中"})
+        assert caught.value.code == "PREVIEW_UNSUPPORTED"
         assert db.query(AgentAction).filter_by(status="pending").count() == 1
 
 
@@ -908,6 +913,34 @@ def test_refresh_groups_one_key_and_skips_fresh_or_done(admin, monkeypatch):
         row = db.scalar(select(Issue).where(Issue.key == first["key"]))
         assert row.updated_at == kept["updated_at"]
         assert row.lock_version == kept["lock"]
+
+
+def test_background_refresh_cannot_overwrite_newer_snapshot(admin, monkeypatch):
+    from datetime import datetime, timezone
+
+    from backend.db import session_factory
+    from backend.models import Issue
+    from backend.services import software_jira
+
+    key = _issue(admin, title="软件快照并发更新")["key"]
+    _put_jira(key, "CVD-OLD", fetched_at=None)
+    now = datetime(2026, 11, 8, 3, 0, tzinfo=timezone.utc)
+
+    class Relay:
+        def fetch(self, _key):
+            with session_factory()() as other:
+                row = other.scalar(select(Issue).where(Issue.key == key))
+                row.software_jira_snapshot = {
+                    **row.software_jira_snapshot, "status": "待上机验证", "fetched_at": _stamp(now),
+                }
+                other.commit()
+            return {"status": "开发中", "fetched_at": _stamp(now), "error": None}
+
+    monkeypatch.setattr(software_jira, "client_from_settings", Relay)
+    with session_factory()() as db:
+        result = software_jira.refresh_open_snapshots(db, now=now)
+    assert result["updated"] == 0
+    assert _snap_status(admin, key) == "待上机验证"
 
 
 def test_refresh_stops_when_the_relay_is_down(admin, monkeypatch):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -79,12 +79,14 @@ class IssueError(Exception):
         status_code: int = 400,
         code: str | None = None,
         fields: list[str] | None = None,
+        conflicts: list[dict] | None = None,
     ):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.code = code
         self.fields = list(fields or [])
+        self.conflicts = list(conflicts or [])
 
 
 def _fmt(db: Session, field: str, value: Any) -> str | None:
@@ -169,12 +171,12 @@ def _fmt_custom(db: Session, kind: str | None, value: Any) -> str | None:
 
 
 def notify(db: Session, user_ids: Iterable[int | None], actor: User | None, issue: Issue | None,
-           kind: str, message: str) -> None:
+           kind: str, message: str) -> bool:
     from . import notify_prefs
 
     recipients = {u for u in user_ids if u and (actor is None or u != actor.id)}
     if not recipients:
-        return
+        return False
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(recipients)))}
     in_app: set[int] = set()
     for uid in recipients:
@@ -184,7 +186,7 @@ def notify(db: Session, user_ids: Iterable[int | None], actor: User | None, issu
         in_app.add(uid)
         db.add(Notification(user_id=uid, actor_id=actor.id if actor else None,
                             issue_id=issue.id if issue else None, kind=kind, message=message))
-    reminders.queue(db, recipients, actor, issue, kind, message)
+    return reminders.queue(db, recipients, actor, issue, kind, message)
 
 
 def watch(db: Session, issue_id: int, user_id: int | None) -> None:
@@ -558,6 +560,8 @@ def update_issue(
     skip_approval_gate: bool = False,
     close_subtasks: bool = False,
     sync_jira: bool = True,
+    evaluated_at: datetime | None = None,
+    directed_handoff: bool = False,
 ) -> list[str]:
     project = db.get(Project, issue.project_id)
     assert project is not None
@@ -744,7 +748,7 @@ def update_issue(
             issue.test_passed = result
             changed.append("test_passed")
         if result is not None and "update_date" not in changes:
-            issue.update_date = date.today()
+            issue.update_date = evaluated_at.date() if evaluated_at is not None else date.today()
         from .software_jira import mark_software_wait
 
         if issue.involves_software is not True or new_status.name != "研发中":
@@ -762,10 +766,11 @@ def update_issue(
         db.execute(
             update(ApprovalRequest)
             .where(ApprovalRequest.issue_id == issue.id, ApprovalRequest.status == "pending")
-            .values(status="cancelled", finished_at=utcnow())
+            .values(status="cancelled", finished_at=evaluated_at or utcnow())
         )
     if "priority" in changed or "status_id" in changed:
-        sla.sync(issue, project, next(s for s in statuses if s.id == issue.status_id))
+        sla.sync(issue, project, next(s for s in statuses if s.id == issue.status_id),
+                 now=evaluated_at)
 
     if issue.involves_software is not True:
         from .software_jira import mark_software_wait
@@ -792,7 +797,8 @@ def update_issue(
 
     from .software_jira import remind_due_conflict
 
-    remind_due_conflict(db, issue)
+    if not directed_handoff:
+        remind_due_conflict(db, issue)
     if not changed:
         return changed
     issue.lock_version += 1
@@ -825,7 +831,7 @@ def update_issue(
         notify(db, [issue.assignee_id], actor, issue, "software_ready",
                f"{actor.display_name} 确认 {issue.key} 的软件已准备好，可以安排进入测试")
     visible = [f for f in changed if f not in SILENT_FIELDS]
-    if visible:
+    if visible and not directed_handoff:
         notified: set[int | None] = {issue.assignee_id if "assignee_id" in changed else 0}
         if "status_id" in visible:
             message = f"{actor.display_name} 将 {issue.key} 流转为「{issue.status.name}」"
@@ -891,7 +897,7 @@ def update_issue(
             actor_id=actor.id,
             fields=list(changed),
         )
-    if "status_id" in changed:
+    if "status_id" in changed and not directed_handoff:
         try:
             from .metrology_xp import notify_metrology_requirement
 

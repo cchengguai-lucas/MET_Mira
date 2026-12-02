@@ -55,18 +55,21 @@ def _open_issues(db: Session, project_id: int) -> list[Issue]:
     )
 
 
-def _block_edges(db: Session, issue_ids: set[int]) -> list[IssueLink]:
+MAX_DELIVERY_NODES = 800
+MAX_DELIVERY_EDGES = 4_000
+
+
+def _block_edges(db: Session, issue_ids: set[int], *, limit=None) -> list[IssueLink]:
     if not issue_ids:
         return []
-    return list(
-        db.scalars(
-            select(IssueLink).where(
-            IssueLink.link_type == "blocks",
-            IssueLink.source_id.in_(issue_ids),
-            IssueLink.target_id.in_(issue_ids),
-        )
-        )
+    statement = select(IssueLink).where(
+        IssueLink.link_type == "blocks",
+        IssueLink.source_id.in_(issue_ids),
+        IssueLink.target_id.in_(issue_ids),
     )
+    if limit is not None:
+        statement = statement.limit(limit)
+    return list(db.scalars(statement))
 
 
 def _due_slips(db: Session, issue_ids: set[int], *, since: datetime) -> set[int]:
@@ -148,13 +151,23 @@ def _add_workdays(
 ) -> date:
     if amount <= 0:
         return start
-    day = start
-    remaining = amount
-    while remaining:
-        day += timedelta(days=1)
-        if _is_workday(day, calendar):
-            remaining -= 1
-    return day
+    workdays, holidays, extra = calendar
+    if not workdays:
+        available = sorted(day for day in extra if day > start)
+        if len(available) < amount:
+            raise ValueError("Schedule calendar has no remaining workdays")
+        return available[amount - 1]
+    low = 1
+    high = min((date.max - start).days, ((amount + len(holidays)) // len(workdays) + 1) * 7)
+    if high < low or _workday_distance(start, start + timedelta(days=high), calendar) < amount:
+        raise ValueError("Schedule date is outside the supported calendar")
+    while low < high:
+        middle = (low + high) // 2
+        if _workday_distance(start, start + timedelta(days=middle), calendar) >= amount:
+            high = middle
+        else:
+            low = middle + 1
+    return start + timedelta(days=low)
 
 
 def _workday_distance(
@@ -164,14 +177,19 @@ def _workday_distance(
 ) -> int:
     if end == start:
         return 0
-    sign = 1 if end > start else -1
-    day = start
-    total = 0
-    while day != end:
-        day += timedelta(days=sign)
-        if _is_workday(day, calendar):
-            total += sign
-    return total
+    forward = end > start
+    workdays, holidays, extra = calendar
+    first, last = (start + timedelta(days=1), end) if forward else (end, start - timedelta(days=1))
+    weeks, remainder = divmod((last - first).days + 1, 7)
+    regular = weeks * len(workdays) + sum(
+        (first.weekday() + offset) % 7 in workdays for offset in range(remainder)
+    )
+    absent = sum(
+        first <= day <= last and day.weekday() in workdays and day not in extra
+        for day in holidays
+    )
+    overtime = sum(first <= day <= last and day.weekday() not in workdays for day in extra)
+    return (1 if forward else -1) * (regular - absent + overtime)
 
 
 def _cycle_components(nodes: set[int], outbound: dict[int, list[int]]) -> list[list[int]]:
@@ -287,7 +305,14 @@ def _urgency(delay_days: int, target_impact: int) -> tuple[str, int]:
     return "normal", min(29, score)
 
 
-def suggest_cascade(db: Session, project: Project) -> dict[str, Any]:
+def suggest_cascade(
+    db: Session,
+    project: Project,
+    *,
+    as_of: datetime | None = None,
+    issue_rows: list[Issue] | None = None,
+    node_forecasts: dict[str, date | None] | None = None,
+) -> dict[str, Any]:
     """Produce a stable baseline-relative forecast over a cycle-safe dependency DAG."""
     if permissions.is_ongoing(project):
         today = _today()
@@ -315,12 +340,17 @@ def suggest_cascade(db: Session, project: Project) -> dict[str, Any]:
             "at_risk_keys": [],
             "impacted_gates": [],
         }
-    today = _today()
-    since = datetime.now(timezone.utc) - timedelta(days=SLIP_LOOKBACK_DAYS)
-    issues = _open_issues(db, project.id)
+    today = as_of.date() if as_of is not None else _today()
+    since = (as_of or datetime.now(timezone.utc)) - timedelta(days=SLIP_LOOKBACK_DAYS)
+    issues = _open_issues(db, project.id) if issue_rows is None else issue_rows
+    bounded = issue_rows is not None
+    if bounded and len(issues) > MAX_DELIVERY_NODES:
+        raise ValueError("Delivery schedule graph exceeds the node budget")
     by_id = {i.id: i for i in issues}
     ids = set(by_id)
-    edges = _block_edges(db, ids)
+    edges = _block_edges(db, ids, limit=MAX_DELIVERY_EDGES + 1 if bounded else None)
+    if bounded and len(edges) > MAX_DELIVERY_EDGES:
+        raise ValueError("Delivery schedule graph exceeds the edge budget")
     outbound: dict[int, list[int]] = defaultdict(list)
     for edge in edges:
         outbound[edge.source_id].append(edge.target_id)
@@ -390,6 +420,8 @@ def suggest_cascade(db: Session, project: Project) -> dict[str, Any]:
 
     items: list[dict[str, Any]] = []
     baseline_target = baseline.target_date if baseline else project.target_date
+    if node_forecasts is not None:
+        node_forecasts.update({by_id[node].key: day for node, day in forecast.items()})
     project_forecast = max((day for day in forecast.values() if day), default=None)
     project_target_impact = (
         max(0, _workday_distance(baseline_target, project_forecast, calendar))
@@ -732,9 +764,17 @@ def apply_cascade(
     note: str | None = None,
 ) -> dict[str, Any]:
     """Apply only exact, current suggestions and report stale items individually."""
+    from . import ledger
+    from .concurrency import lock_versioned
+
+    ledger.lock_project_write(db, project.id)
+    db.refresh(project)
+    db.refresh(actor)
     roles = permissions.project_roles(db, project.id, actor)
-    if not permissions.is_project_admin(actor, roles):
+    if not actor.enabled or not permissions.is_project_admin(actor, roles):
         raise IssueError("需要项目管理员权限", 403)
+    if project.archived:
+        raise IssueError("归档项目只读", 403)
     if permissions.is_ongoing(project):
         raise IssueError("持续项目不支持项目级排期顺延", 400)
 
@@ -766,6 +806,7 @@ def apply_cascade(
         if issue is None or issue.project_id != project.id:
             skipped.append({"key": key, "reason": "not_found"})
             continue
+        issue = lock_versioned(db, Issue, issue.id)
         if issue.status and issue.status.category == "done":
             skipped.append({"key": key, "reason": "done"})
             continue
@@ -791,11 +832,19 @@ def apply_cascade(
             skipped.append({"key": key, "reason": "empty"})
             continue
         try:
-            update_issue(db, issue, actor, changes, enforce=True)
+            updated = update_issue(db, issue, actor, changes, enforce=True)
             rendered = {
                 field: iso(value) if isinstance(value, date) else value
-                for field, value in changes.items()
+                for field, value in changes.items() if field in updated
             }
+            if not rendered:
+                skipped.append({"key": key, "reason": "unchanged"})
+                continue
+            ledger.append(db, project, "cascade_applied", {
+                "kind": "product", "batch_id": batch_id,
+                "baseline_version": analysis["baseline_version"],
+                "due_date": rendered.get("due_date"), "priority": rendered.get("priority"),
+            }, issue_key=issue.key, actor_name=actor.display_name)
             applied.append({"key": key, "changes": rendered})
             db.add(
                 ActivityLog(

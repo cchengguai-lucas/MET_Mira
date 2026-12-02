@@ -27,6 +27,8 @@ from .routers import (
     boards,
     comments,
     cover_presets,
+    delivery,
+    delivery_ledger,
     excel,
     issues,
     live,
@@ -94,6 +96,8 @@ def create_app() -> FastAPI:
             body["code"] = exc.code
         if exc.fields:
             body["fields"] = exc.fields
+        if exc.conflicts:
+            body["conflicts"] = exc.conflicts
         return JSONResponse(body, status_code=exc.status_code)
 
     for module in (
@@ -101,6 +105,8 @@ def create_app() -> FastAPI:
         assets,
         org,
         projects,
+        delivery,
+        delivery_ledger,
         cover_presets,
         issues,
         comments,

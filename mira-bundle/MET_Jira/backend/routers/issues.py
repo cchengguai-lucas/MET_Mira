@@ -52,7 +52,7 @@ from ..serialize import (
     status_out,
     user_brief,
 )
-from ..services import approvals, concurrency, permissions, profiles, subtasks, workflow
+from ..services import approvals, concurrency, ledger, permissions, profiles, subtasks, workflow
 from ..services.issues import (
     FIELD_LABELS,
     RANK_STEP,
@@ -327,6 +327,8 @@ def patch(key: str, body: IssuePatch, user: User = Depends(current_user),
           db: Session = Depends(get_db)) -> dict:
     issue = get_issue(db, key, user)
     require_writable_issue(db, issue, user)
+    if body.scheme_action == "submit":
+        ledger.lock_project_write(db, issue.project_id)
     issue = concurrency.lock_versioned(db, Issue, issue.id, body.expected_version)
     changes = body.model_dump(
         exclude_unset=True,
@@ -350,17 +352,33 @@ def refresh_software_jira(
     key: str, user: User = Depends(current_user), db: Session = Depends(get_db),
 ) -> dict:
     """Re-read the software Jira relay. The snapshot stays read-only."""
+    from ..services import ledger
     from ..services.issues import IssueError
-    from ..services.software_jira import SoftwareJiraNotConfigured, sync_snapshot
+    from ..services.software_jira import SoftwareJiraNotConfigured, absorb_snapshot, fetch_snapshot
 
     issue = get_issue(db, key, user)
     require_writable_issue(db, issue, user)
-    if not (issue.software_jira_key or "").strip():
+    jira_key = (issue.software_jira_key or "").strip()
+    if not jira_key:
         raise IssueError("请先填写软件 Jira 单号")
+    version, previous = issue.lock_version, issue.software_jira_snapshot
     try:
-        sync_snapshot(issue, required=True)
+        snapshot = fetch_snapshot(jira_key)
     except SoftwareJiraNotConfigured as error:
         raise IssueError(str(error)) from error
+    ledger.lock_project_write(db, issue.project_id)
+    issue_id = issue.id
+    db.expire_all()
+    issue = concurrency.lock_versioned(db, Issue, issue_id, version)
+    require_writable_issue(db, issue, user)
+    if (
+        (issue.software_jira_key or "").strip() != jira_key
+        or issue.software_jira_snapshot != previous
+    ):
+        raise concurrency.stale_write()
+    issue.software_jira_snapshot = snapshot
+    if not snapshot.get("error"):
+        absorb_snapshot(db, issue)
     db.commit()
     return issue_detail(db, _reload(db, issue.id), user)
 

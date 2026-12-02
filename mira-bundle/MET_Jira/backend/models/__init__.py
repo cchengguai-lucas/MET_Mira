@@ -20,6 +20,7 @@ from .collab import (
 from .concurrency import AiSlotLease, RateLimitEvent
 from .governance import ApprovalRequest, MasterAsset, ProjectAsset
 from .issue import Issue, IssueMachine
+from .ledger import DeliveryLedgerEntry
 from .org import OrgSyncRun, OrgUnit, User
 from .outbox import OutboxEvent
 from .project import Board, Machine, MachineGroup, Project, ProjectMember, Sprint, Status
@@ -45,6 +46,7 @@ __all__ = [
     "Attachment",
     "Board",
     "Comment",
+    "DeliveryLedgerEntry",
     "DepartmentTemplate",
     "DepartmentTemplateAudit",
     "DepartmentTemplateVersion",

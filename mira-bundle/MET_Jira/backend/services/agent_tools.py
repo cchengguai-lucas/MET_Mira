@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import session_factory, utcnow
@@ -30,6 +32,7 @@ from ..models import (
 from ..models.issue import ISSUE_TYPES, PRIORITIES
 from ..serialize import issue_query
 from . import (
+    dry_run,
     help_kb,
     permissions,
     profiles,
@@ -38,7 +41,7 @@ from . import (
     workflow,
     workflow_audit,
 )
-from .issues import IssueError, add_comment, create_issue, update_issue
+from .issues import IssueError
 from .search import PRIORITY_ALIASES, TYPE_ALIASES, JqlError, search_issues
 
 WRITE_TOOLS = {
@@ -48,6 +51,7 @@ WRITE_TOOLS = {
     "assign_issue",
     "add_comment",
     "apply_workflow",
+    "apply_cascade",
 }
 # Confirm-before-run tools that are not issue writes (navigation, etc.).
 CONFIRM_TOOLS = WRITE_TOOLS | {"open_page"}
@@ -582,10 +586,7 @@ def t_suggest_workflow(
         ],
         "affected_issue_count": sum(counts.values()),
         "issues_outside_flow": outside,
-        "note": (
-            "这是草稿，尚未修改项目。仅 valid=true 时才可调用 apply_workflow；"
-            "apply_workflow 仍需用户在界面明确确认。"
-        ),
+        "note": "这是静态草稿，尚未修改项目。请在项目工作流设置中检查并保存。",
     }
 
 
@@ -726,6 +727,23 @@ def t_schedule_analysis(ctx: AgentContext, project: str = "") -> dict[str, Any]:
     return analysis
 
 
+def t_simulate_schedule(ctx: AgentContext, **args: Any) -> dict[str, Any]:
+    # I3a owns validation, live authorization and calculation; never enqueue a card.
+    from .delivery_sim import PROJECT_KEY, SimulationInput, simulate
+
+    key = args.pop("project", ctx.project_key)
+    if not isinstance(key, str) or not key.isascii() or not PROJECT_KEY.fullmatch(key.upper()):
+        raise IssueError("必须明确指定有效的项目 Key", 422, "INVALID_REQUEST")
+    try:
+        body = SimulationInput.model_validate(args)
+    except ValidationError:
+        raise IssueError("无效的排期模拟参数", 422, "INVALID_REQUEST") from None
+    try:
+        return simulate(ctx.db, ctx.user.id, key, body)
+    except SQLAlchemyError:
+        raise IssueError("暂时无法完成排期模拟", 503, "SIMULATION_UNAVAILABLE") from None
+
+
 def t_project_risk_snapshot(ctx: AgentContext, project: str = "") -> dict[str, Any]:
     analysis = t_schedule_analysis(ctx, project)
     return {
@@ -788,165 +806,40 @@ def resolve_nav(destination: str, *, project_key: str | None = None,
     return {"id": dest.id, "label": dest.label, "path": path}
 
 
-def _describe(tool: str, args: dict[str, Any]) -> str:
-    if tool == "create_issue":
-        return f"在 {args.get('project') or '默认项目'} 创建{args.get('type') or '需求'}「{args.get('title')}」"
-    if tool == "update_issue":
-        fields = "、".join((args.get("fields") or {}).keys())
-        return f"更新 {args.get('key')} 的 {fields}"
-    if tool == "transition_issue":
-        return f"将 {args.get('key')} 流转为「{args.get('status')}」"
-    if tool == "assign_issue":
-        return f"将 {args.get('key')} 指派给 {args.get('assignee') or '无人'}"
-    if tool == "add_comment":
-        return f"在 {args.get('key')} 添加评论"
-    if tool == "apply_workflow":
-        return (
-            f"应用 {str(args.get('project') or '当前项目').upper()} "
-            f"{args.get('issue_type') or 'requirement'} 的工作流草稿"
-        )
-    if tool == "open_page":
-        if args.get("issue_key"):
-            return f"跳转到问题 {str(args['issue_key']).upper()}"
-        try:
-            nav = resolve_nav(str(args.get("destination") or ""),
-                              project_key=args.get("project"),
-                              issue_key=args.get("issue_key"))
-            return f"跳转到「{nav['label']}」"
-        except IssueError:
-            return f"跳转到「{args.get('destination') or '页面'}」"
-    return tool
-
-
-def prepare(ctx: AgentContext, tool: str, args: dict[str, Any]) -> Callable[[], dict[str, Any]]:
-    """Resolve arguments now (to surface errors to the LLM) and return an executor."""
-    db, user = ctx.db, ctx.user
-    if tool == "open_page":
-        project_key = args.get("project") or ctx.project_key
-        if not args.get("issue_key"):
-            dest = match_nav(str(args.get("destination") or ""))
-            if dest.needs_project:
-                project_key = resolve_project(db, user, project_key, ctx.project_key).key
-        nav = resolve_nav(str(args.get("destination") or ""),
-                          project_key=str(project_key) if project_key else None,
-                          issue_key=args.get("issue_key"))
-
-        def run_nav() -> dict[str, Any]:
-            return {"navigate": True, **nav}
-
-        return run_nav
-    if tool == "create_issue":
-        project = resolve_project(db, user, args.get("project"), ctx.project_key)
-        fields = fields_from_args(db, project, args)
-        if not fields.get("title"):
-            raise IssueError("缺少标题 title")
-
-        def run() -> dict[str, Any]:
-            issue = create_issue(db, project, user, fields)
-            return {"key": issue.key, "title": issue.title}
-
-        return run
-    if tool == "apply_workflow":
-        project = resolve_project(db, user, args.get("project"), ctx.project_key)
-        roles = permissions.project_roles(db, project.id, user)
-        if not permissions.is_project_admin(user, roles):
-            raise IssueError("需要项目管理员权限才能修改工作流")
-        issue_type = str(args.get("issue_type") or "")
-        if issue_type not in ISSUE_TYPES:
-            raise IssueError(f"未知的问题类型：{issue_type}")
-        raw = args.get("transitions")
-        statuses = list(
-            db.scalars(
-                select(Status)
-                .where(Status.project_id == project.id)
-                .order_by(Status.sort_order)
-            )
-        )
-        try:
-            normalized = workflow_audit.validate_transitions(
-                [(status.name, status.category) for status in statuses],
-                {issue_type: raw},
-            )[issue_type]
-        except ValueError as error:
-            raise IssueError(str(error)) from error
-
-        def run_workflow() -> dict[str, Any]:
-            stored = dict((project.settings or {}).get("transitions") or {})
-            if normalized:
-                stored[issue_type] = normalized
-            else:
-                stored.pop(issue_type, None)
-            project.settings = {**(project.settings or {}), "transitions": stored}
-            db.commit()
-            return {
-                "project": project.key,
-                "issue_type": issue_type,
-                "transitions": dict(workflow.transition_rules(project, issue_type) or {}),
-                "path": f"/projects/{project.key}/settings?section=workflow",
-            }
-
-        return run_workflow
-    issue = resolve_issue(db, args.get("key", ""), user)
-    project = db.get(Project, issue.project_id)
-    assert project is not None
-    if tool == "update_issue":
-        fields = fields_from_args(db, project, dict(args.get("fields") or {}))
-    elif tool == "transition_issue":
-        target = resolve_status(db, project, args.get("status", ""))
-        from . import approvals
-        approvals.check_fields(
-            issue, target, statuses=workflow.project_statuses(db, project.id),
-        )
-        fields = {"status_id": target.id}
-        reason = str(args.get("reopen_reason") or "").strip()
-        if reason:
-            fields["reopen_reason"] = reason
-    elif tool == "assign_issue":
-        assignee = resolve_user(db, args.get("assignee")) if args.get("assignee") else None
-        fields = {"assignee_id": assignee.id if assignee else None}
-    elif tool == "add_comment":
-        body = str(args.get("body") or "").strip()
-        if not body:
-            raise IssueError("评论内容为空")
-
-        def run_comment() -> dict[str, Any]:
-            add_comment(db, issue, user, body)
-            return {"key": issue.key}
-
-        return run_comment
-    else:
-        raise IssueError(f"未知工具：{tool}")
-    permission_fields = set(fields)
-    if isinstance(fields.get("custom_fields"), dict):
-        permission_fields.remove("custom_fields")
-        permission_fields.update(f"custom_fields.{key}" for key in fields["custom_fields"])
-    denied = permissions.forbidden_fields(user, issue,
-                                          permissions.project_roles(db, project.id, user),
-                                          permission_fields)
-    if denied:
-        raise IssueError(f"当前用户没有权限修改：{', '.join(denied)}")
-
-    def run_update() -> dict[str, Any]:
-        changed = update_issue(db, issue, user, fields)
-        return {"key": issue.key, "changed": changed}
-
-    return run_update
+def _navigation(ctx: AgentContext, args: dict[str, Any]) -> dict[str, Any]:
+    project_key = args.get("project") or ctx.project_key
+    if not args.get("issue_key"):
+        dest = match_nav(str(args.get("destination") or ""))
+        if dest.needs_project:
+            project_key = resolve_project(ctx.db, ctx.user, project_key, ctx.project_key).key
+    nav = resolve_nav(str(args.get("destination") or ""),
+                      project_key=str(project_key) if project_key else None,
+                      issue_key=args.get("issue_key"))
+    return {"navigate": True, **nav}
 
 
 def propose(ctx: AgentContext, tool: str, args: dict[str, Any]) -> AgentAction:
-    prepare(ctx, tool, args)
-    action = AgentAction(user_id=ctx.user.id, tool=tool, args=args,
-                         summary=_describe(tool, args), status="pending")
+    assert ctx.db is not None and ctx.user is not None
+    if tool != "open_page":
+        return dry_run.propose(ctx.db, ctx.user.id, tool, args, ctx.project_key)
+    safe_args = {key: args[key] for key in ("destination", "project", "issue_key") if key in args}
+    nav = _navigation(ctx, safe_args)
+    summary = (f"跳转到问题 {str(safe_args['issue_key']).upper()}" if safe_args.get("issue_key")
+               else f"跳转到「{nav['label']}」")
+    action = AgentAction(user_id=ctx.user.id, tool=tool, args=safe_args,
+                         summary=summary, status="pending")
     ctx.db.add(action)
     ctx.db.commit()
     return action
 
 
 def execute_action(ctx: AgentContext, action: AgentAction) -> dict[str, Any]:
+    """Legacy confirmation applies only to navigation; issue writes must settle a receipt."""
+    if action.tool != "open_page":
+        raise IssueError("需要有效预演回执", 409, "receipt_required")
     if action.status != "pending":
         raise IssueError("该操作已处理")
-    runner = prepare(ctx, action.tool, dict(action.args or {}))
-    result = runner()
+    result = _navigation(ctx, dict(action.args or {}))
     action.status = "done"
     action.result = result
     action.decided_at = utcnow()
@@ -1192,6 +1085,7 @@ READ_HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
     "portfolio_overview": t_portfolio_overview,
     "project_risk_snapshot": t_project_risk_snapshot,
     "schedule_analysis": t_schedule_analysis,
+    "simulate_schedule": t_simulate_schedule,
     "product_help": t_product_help,
 }
 
@@ -1256,6 +1150,6 @@ def run_tool(ctx: AgentContext, name: str, args: dict[str, Any]) -> dict[str, An
         return {"error": f"未知工具 {name}"}
     except IssueError as error:
         ctx.db.rollback()
-        return {"error": error.message}
+        return {"error": error.message, **({"code": error.code} if error.code else {})}
     except TypeError as error:
         return {"error": f"参数错误：{error}"}

@@ -40,8 +40,10 @@ def _issue_link(key: str) -> str | None:
 
 def _issue_mail(
     to: str, issue: Issue, actor: User | None, message: str, *, html_ok: bool = True,
+    public_url: str | None = None,
 ) -> Mail:
-    link = _link(f"/issues/{issue.key}")
+    path = f"/issues/{issue.key}"
+    link = _link(path) if public_url is None else (f"{public_url}{path}" if public_url else "")
     status = issue.status.name if issue.status is not None else ""
     rows = [("项目", issue.project.name if issue.project else ""), ("状态", status)]
     if actor is not None:
@@ -63,30 +65,49 @@ def _issue_mail(
 
 
 def queue(db: Session, user_ids: Iterable[int], actor: User | None, issue: Issue | None,
-          kind: str, message: str) -> None:
+          kind: str, message: str) -> bool:
     """Enqueue emails in the same transaction as the in-app notification."""
     from . import notify_prefs
     from .outbox import enqueue_mail
 
-    if kind not in EMAIL_KINDS or issue is None or not alerts.mail_configured():
-        return
+    if kind not in EMAIL_KINDS or issue is None:
+        return False
+    delivery = db.info.get("delivery_mail")
+    if delivery is None and db.info.get("delivery_preview"):
+        from ..db import reject_delivery_escape
+
+        reject_delivery_escape(db)
+    if not (delivery["enabled"] if delivery is not None else alerts.mail_configured()):
+        return False
     ids = {uid for uid in user_ids if uid and (actor is None or uid != actor.id)}
     if not ids:
-        return
+        return False
     users = list(db.scalars(select(User).where(User.id.in_(ids), User.enabled.is_(True))))
     mails = []
+    effective_ids = []
     for user in users:
         if not user.email or not notify_prefs.wants_email(user, issue, actor):
             continue
-        prefs = notify_prefs.of(user)
-        mails.append(
-            _issue_mail(
-                user.email, issue, actor, message,
-                html_ok=prefs.get("email_format") != "text",
+        effective_ids.append(user.id)
+        if db.info.get("delivery_preview"):
+            # Same recipient decision and transactional outbox write, without reading app
+            # settings or putting addresses, links and messages into preview mail payloads.
+            mails.append(Mail(["preview-recipient"], "", "", None))
+        else:
+            prefs = notify_prefs.of(user)
+            mails.append(
+                _issue_mail(
+                    user.email, issue, actor, message,
+                    html_ok=prefs.get("email_format") != "text",
+                    public_url=delivery["public_url"] if delivery is not None else None,
+                )
             )
-        )
     if mails:
-        enqueue_mail(db, mails)
+        event = enqueue_mail(db, mails)
+        if delivery is not None and event is not None:
+            delivery["events"][event.id] = [(user_id, kind) for user_id in effective_ids]
+        return event is not None
+    return False
 
 
 def _due_label(due: date, today: date) -> str:
