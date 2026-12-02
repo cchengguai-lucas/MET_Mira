@@ -132,7 +132,7 @@
 | 阶段 2（已完成） | **Agent B** | 按 `Superpowers` TDD 实现 I1（含 PG 行锁结算）/I5/I2-L0/I2-L1/I3a + `0033` + `delivery_loop` + Mock Jira + 沙箱 + Meta 脚本 | `docs/deliver/02-backend-handoff.md` | `aea8304` |
 | 阶段 3（已完成） | **Agent C** | 实现懒加载 `ActionReceipt`、`DeliveryLedgerCard`、`DeliveryLoopPanel`、`DeliveryMetricsCard` 与影响域/L1 冲突 UI，过 `Design Review` 与四道门 | `docs/deliver/03-frontend-handoff.md` | `05defa3` |
 | 阶段 4A（已完成） | **Agent D** | 边界单测（15）+ I4 门禁差分（12）+ PG I1 结算 + E2E + 验收报告 | `docs/deliver/04-qa-delivery-report.md` | `e1340fa`、`d1a3100` |
-| 阶段 4B（核心 + Windows 脚本兼容已完成 · 余 E2E 启动器与 `/code-review` 截图） | **Dev → Agent D** | 已完成 3 处缓存联动、`sync_only`、403 隐藏、`ongoing` 挂载、翻译与基线修复并锚定 Meta-DELIVER（`head_seq=7`）；Windows 双平台锁/路径校验已补（`seed_competition_sandbox.py` / `record_meta_handoff.py`，3 项单测 + 无 `.env` 冒烟）；余 `playwright.config.ts` 的 `python3` 平台选择、`02` Windows 说明与 `/code-review` 截图 | `04-qa-delivery-report.md`（已同步） | `3d6c7f0`、`897ca3c`、`90e3f09`、`d82648a` |
+| 阶段 4B（主体已完成至 `9cf857f` · 仅余前端 `.mjs` Windows 路径微补丁与 PPT） | **Dev → Agent D** | 已完成 3 处缓存联动、`sync_only`、403 隐藏、`ongoing` 挂载、翻译、Windows 双平台锁、`_private` 返回修复、`playwright.config.ts` Windows Python 适配、`no_op` 审计码加固并锚定 Meta-DELIVER（`head_seq=7`）；仅余基线 `web/scripts/*.mjs` 的 `fileURLToPath` 兼容微补丁 + Windows 同事机实测 + PPT 生成 | `04-qa-delivery-report.md`（已同步） | `3d6c7f0`、`897ca3c`、`90e3f09`、`d82648a`、`e22ba36`、`9cf857f` |
 
 ---
 
@@ -252,51 +252,88 @@
 5. 创建最终验收报告 `mira-bundle/MET_Jira/docs/deliver/04-qa-delivery-report.md`，记录测试汇总、回流修复前后对照、赛前 vs 赛时边界说明以及诚实的已知局限（主动声明参考先例、哈希链为“篡改可察觉”而非物理不可改、演示为脱敏模拟数据）。
 ```
 
-### 指令 4B-Win：阶段 4B 尾项收口（Windows 脚本兼容 + `/code-review` + 截图留存 · 现在执行）
+### 指令 4B-Win：阶段 4B 尾项收口（已完成 `90e3f09` / `d82648a` / `e22ba36` / `9cf857f`）
 
-> **4B-Win 进展（2026-12-02）**：两份 demo 脚本的双平台锁与路径校验已完成并复测（`90e3f09`；新增 `tests/backend/test_demo_scripts_windows.py` 3 项，全量 399 passed；无 `.env` scratch 冒烟 seed 通过，UTF-8 manifest 0600 / run 目录 0700）。`04-qa-delivery-report.md` 已补 2.4 与 PowerShell `.venv\Scripts\python.exe` 示例（`d82648a`）。**未完成**：`web/playwright.config.ts` 的 `python3` → 平台自适应（`METJIRA_PYTHON`）、`02-backend-handoff.md` Windows 说明、`/code-review` 审查与截图留存、Windows 实机复测。
+> **4B-Win 已完成同步（2026-12-02 18:45）**：demo 脚本双平台锁、`record_meta_handoff.py` `_private()` 返回修复、`playwright.config.ts` 平台自适应 `METJIRA_PYTHON`、`delivery_advance.py` 无阻塞项 `no_op` 审计码兜底、`02`/`04` PowerShell 说明及 84 项交付单测均已合入（`9cf857f`）。
+> **仅剩基线遗留的 4 个前端 Node 构建脚本（`web/scripts/*.mjs`）在 Windows 下的 `URL.pathname` 路径问题，请直接投喂下方「指令 4C-WinBuild」（2 分钟收口），随后投喂「终版指令 5」生成路演 PPT。**
+
+### 指令 4C-WinBuild：修复 Windows 下 `npm run i18n:check` 与 `npm run build` 的 `URL.pathname` 报错 + `.gitattributes`（2 分钟收口）
 
 ```text
-请继续完成阶段 4B 收尾闭环（在当前 `feat/deliver-loop` 最新提交 `d1a3100` 之上做精准增量修复，不要改坏已通过的门禁与前端包体预算）：
+请以【Dev → QA】角色在当前 `feat/deliver-loop`（`9cf857f`）上做一个最小跨平台构建补丁（不触碰任何业务组件与包体预算）：
 
-1. 修复 Windows 本机运行兼容问题（Dev 角色修改）：
-   - `mira-bundle/MET_Jira/scripts/demo/seed_competition_sandbox.py` 与 `mira-bundle/MET_Jira/scripts/demo/record_meta_handoff.py`：
-     * 移除顶层硬性 `import fcntl`（改为在函数内按 `os.name == "posix"` 条件导入）；
-     * Windows 下（`os.name == "nt"`）改用 `msvcrt.locking`（或跳过 POSIX 专属 `os.getuid()` / `st_mode & 0o077` / `os.O_NOFOLLOW`），并用 `getattr(os, "O_NOFOLLOW", 0)`；仍强制保留「沙箱目录必须位于系统 tempdir 内且非 symlink」校验；
-   - `mira-bundle/MET_Jira/web/playwright.config.ts`：
-     * 检查 `webServer` 命令中的 `python3`（Windows 默认常只有 `python` 或 `.venv\Scripts\python.exe`），改为按 `process.platform === 'win32'` 自动选用 `python`（或支持 `METJIRA_PYTHON` 环境变量覆盖）。
-   - 补充或确认 `tests/backend/test_competition_seed.py` / `test_meta_handoff.py` 在双平台锁封装上的单测覆盖，并在 `docs/deliver/02-backend-handoff.md` 与 `04-qa-delivery-report.md` 中补一句 Windows PowerShell 启动命令说明（`.venv\Scripts\python.exe`）。
-2. 执行 Qoder 内置 `/code-review`（审查 `baseline-pre-comp..HEAD`），确认无 P0/P1 阻断问题，并提醒我截图留存。
-3. QA 复测：
-   - `.venv/bin/ruff check scripts/demo/seed_competition_sandbox.py scripts/demo/record_meta_handoff.py tests/backend/test_competition_seed.py tests/backend/test_meta_handoff.py`
-   - `.venv/bin/pytest -q tests/backend/test_competition_seed.py tests/backend/test_meta_handoff.py tests/backend/test_delivery_loop.py tests/backend/test_delivery_gate_matrix.py`
-   - 如仅改了脚本与测试未动 `docs/deliver/01..04` 入链正文（或仅在 `04` 尾部补充修订说明），说明 `head_seq=7` 与既定文档哈希的有效性；若有新增文档修订，同步重跑 `record_meta_handoff.py` 更新链头并记录新 `head_seq`/`head_hash`。
-4. 独立提交为 `fix(deliver): support Windows sandbox locking and python command in demo/e2e`（不提交 `.gitignore` 以外无关本地模板）。
+背景：队友在 Windows 上执行 `npm run i18n:check` 和 `npm run build` 时，赛前基线遗留的 4 个 Node 脚本使用了 `new URL(..., import.meta.url).pathname`，在 Windows Node 下会生成 `/C:/Users/...`，经 `path.win32.resolve/join` 后变成非法的 `\C:\Users\...`（触发 ENOENT/EINVAL）；同时 Windows 默认 `core.autocrlf=true` 会把 `login.css`/`tokens.css`/`trace-background.js` 检出为 CRLF，导致 `check-mira-theme.mjs` 的 SHA-256 校验报 `Mira theme drift`。
+
+请修改：
+1. 在以下 4 个构建检查脚本中引入 `import { fileURLToPath } from 'node:url'`，把所有 `new URL(..., import.meta.url).pathname` 替换为 `fileURLToPath(new URL(..., import.meta.url))`：
+   - `mira-bundle/MET_Jira/web/scripts/check-i18n.mjs`
+   - `mira-bundle/MET_Jira/web/scripts/check-mira-theme.mjs`
+   - `mira-bundle/MET_Jira/web/scripts/check-bundle.mjs`
+   - `mira-bundle/MET_Jira/web/scripts/prune-old-assets.mjs`
+2. 在仓库根目录新增 `.gitattributes`（内容：`* text=auto eol=lf`），确保 Windows 与 macOS 检出一致的 LF 行尾，保护上游主题文件 SHA-256 稳定。
+3. 在 `web/` 复测 `npm run i18n:check && npm run typecheck && npm test && npm run build`，确认全部通过且包体预算不变（入口 JS 577.6/580 kB，全站 CSS 261.4/262 kB）。
+4. 独立提交：`fix(web): use fileURLToPath in build checks and enforce LF for Windows compatibility`。
 ```
 
-### 指令 5：调用 PPT Plugin 生成 3–5 页路演 PPT（12/3 09:00—10:15，纳入官方“继续开发调试测试”窗口）
+### 终版指令 5：调用 Qoder `PPT` Plugin 自动生成 3–5 页路演 PPT（直接复制投喂）
 
 ```text
-请使用已安装的 `PPT` Plugin（@Qoder），基于以下真实工程材料生成一份 5 页以内的路演说明 PPT：
-1. mira-bundle/01-报名提案填写稿.md
-2. mira-bundle/07-现场操作说明书.md（第三部分 5 页大纲）
-3. mira-bundle/MET_Jira/docs/deliver/01-prd-architecture.md（v2「先预演，再点头，后留证」架构图）
-4. mira-bundle/MET_Jira/docs/deliver/02-backend-handoff.md、03-frontend-handoff.md、04-qa-delivery-report.md
+请调用已安装的 Qoder `PPT` Plugin（@Qoder），读取仓库内的真实工程交付物，为我们自动生成一份参加「DELIVER / 全流程交付」赛道的路演说明 PPT（16:9 比例，严格控制在 **5 页以内**，少字多图、信息密度清晰、可直接上台演示）。
 
-要求：严格 5 页内、少字多图，**主动声明借鉴业界模式（plan/apply 预演、what-if、哈希链），不喊“机制首创”**，把创新主线锚定在**「机电软跨专业接口契约与矛盾拦截（I2-L0/L1）× 落进真实门禁的可信控制面（I1/I3a）× Meta-DELIVER 自证哈希链（I5）」**；并在尾页标注赛前基线、脱敏模拟数据、证据链末端 `head_seq`/`head_hash` 及诚实边界。
+请严格依据以下仓库真实文件与实测数据生成（严禁编造未经实测的数据）：
+1. `mira-bundle/01-报名提案填写稿.md`
+2. `mira-bundle/MET_Jira/docs/deliver/01-prd-architecture.md`（v2「先预演，再点头，后留证」架构与 Mermaid 图）
+3. `mira-bundle/MET_Jira/docs/deliver/02-backend-handoff.md`、`03-frontend-handoff.md`、`04-qa-delivery-report.md`
+4. `mira-bundle/08-人工验收与路演闭环讲解手册.md`
+
+### 5 页逐页结构与核心内容要求（严格 5 页，不超页）：
+
+- **第 1 页｜封面 + 核心痛点与诚实定位**
+  - 主标题：`Mira：机电软协同研发的可信 AI 交付控制面`
+  - 副标题：`先预演，再点头，后留证 —— 跨专业接口契约 × 回滚沙盒回执 × Meta-DELIVER 证据链`
+  - 赛道：`DELIVER / 全流程交付`
+  - 三大工业研发真实痛点：① 机电软跨专业方案“带病盲签”（NPN/PNP、波特率前后打架）；② AI 写操作 HITL“只看意图不看后果”（不知撞什么门禁、通知谁、拖慢几天）；③ 交付审计“只记日志难验篡改”。
+  - 诚实基线声明：明确区分赛前基线 `baseline-pre-comp`（`4e63712`）与赛时 `feat/deliver-loop` 增量成果；主动声明借鉴业界 `plan/apply` 预演、what-if 与哈希链工程范式，演示采用本地脱敏合成数据。
+
+- **第 2 页｜核心创新架构（对应 40% 创新性）**
+  - 嵌入/重绘「先预演（SAVEPOINT 沙盒）→ 再点头（世界指纹 + PG 行锁结算）→ 后留证（SHA-256 哈希链）」闭环架构图，突出 4 个耦合机制：
+    1. **I2-L0/L1 机电软接口契约与前置矛盾拦截（垂直主创新）**：提交会签前 NFKC 归一化拦截电平/协议/波特率自相矛盾（409 `scheme_conflict`）；变更重签标注受影响专业域（电气/工艺/软件）并严守“三方全清”安全不变量。
+    2. **I1 一次性回滚沙盒预演回执 + 世界状态指纹**：在 `SAVEPOINT` 内真跑门禁与副作用（显式隔离含内部 `commit` 的工具）后零残留回滚，产出红/黄/绿回执卡；确认时用 PostgreSQL `SELECT ... FOR UPDATE` 行锁复核 `cjson` SHA-256 指纹，现场漂移立即 409 拒执行。
+    3. **I3a 共用沙盒的反事实交期沙盘**：模拟软件单延期 N 天对项目目标日与下游单据的级联冲击，100% 零写库。
+    4. **I5 SHA-256 交付证据链 + Meta-DELIVER**：业务裁决事件与 Qoder 4-Agent 研发交接同入一条仅追加哈希链，篡改任意一行 `/ledger/verify` 精准报出断裂 `broken_seq`。
+
+- **第 3 页｜Qoder 内置 4-Agent 接力、Plugin 协同与阶段 4B 回流闭环（对应 30% 生态应用 + DELIVER 专项证据）**
+  - 展示 Qoder 内置多 Agent 职责隔离与契约交接链：
+    * `Agent A`（架构师）：v1（`2cbe741`）复盘升维至 v2（`c086a0d`），调用 `Architecture Visualization` 冻结契约与 10 类边界；
+    * `Agent B`（后端）：`Superpowers` TDD 落地 I1/I2/I3a/I5、Alembic `0033`、PG 16 行锁结算与回环 Mock Jira（`aea8304`）；
+    * `Agent C`（前端）：全懒加载实现回执卡/验链盾牌/闭环面板，过 `Design Review` 严控包体预算（`05defa3`）；
+    * `Agent D ↔ Dev`（QA 验收与阶段 4B 回流修复闭环）：独立编写 I4 门禁差分矩阵 + E2E + `/code-review`，真实抓出并回流修复 `sync_only` 判定、前端缓存失效联动、`_private()` 漏返回、`no_op` 审计码兜底及 Mac/Windows 双端兼容（`3d6c7f0` → `e22ba36` → `9cf857f`）。
+  - 点明 **Meta-DELIVER 自证**：`01~04` 四份已提交 Git blob 原字节 SHA-256 与声明测试事实已写入同一条产品证据链（`897ca3c`）。
+
+- **第 4 页｜硬核工程验证数据与包体/双端表现（对应 30% 工程实现）**
+  - 关键实测指标卡片展示：
+    * 后端交付专项测试：**84 passed**（含 10 类冻结边界 16 项 + I4 门禁差分矩阵 12 行 + PG 16 并发结算 + Windows 锁与导入测试）；全量后端回归 **399+ passed**，`ruff check` **0 error**；
+    * 前端与端到端：**107 文件 / 3005 条 i18n 校验通过**、`tsc --noEmit` 0 错误、Vitest **49 passed**、Playwright E2E 全链路 **5.8s 通过**（全程 0 Console Error / 0 5xx）；
+    * 严苛包体预算（全懒加载）：入口 JS **`577.6 / 580 kB`**，全站 CSS **`261.4 / 262 kB`**，零新增第三方运行时依赖；
+    * 双端与容灾：支持 macOS + Windows 本地一键复现沙箱与 Mock 软件 Jira（`127.0.0.1:18787`），内置云端模型与本地 Ollama（`qwen2.5:14b`）5 秒热切换。
+
+- **第 5 页｜2 分钟 Demo 动线、防截断外部锚点与诚实边界**
+  - 现场 2 分钟一镜到底路线：① `DELIVER-3` 预演红卡拦停 → Mock Jira 切「待上机验证」→ 回执转绿指纹结算；② `DELIVER-2` NPN/PNP 矛盾 409 拦截 + L0 影响域；③ `SWJIRA-2048` 延期反事实推演零写库；④ Summary 验链绿盾 → 当场改库一行瞬间断红定位 `seq`。
+  - **防尾部截断外部锚点（真实链头）**：`project = DELIVER` · `head_seq = 7` · `head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`。
+  - **诚实已知局限与适用条件**：① 哈希链提供“篡改可察觉与断点定位”，非区块链物理防删改（靠 Git commit/PPT 外部锚点防整链重写）；② I1 当前开放受控写入集（评论/指派/受限流转/交接），其余复杂写工具保持 fail-closed；③ 跨系统联调采用契约对齐的本地回环 Mock Relay 与脱敏合成数据。
 ```
 
 ---
 
 ## 五、全套验收标准（Definition of Done）
 
-- [x] `docs/deliver/01~04` 四份交接文档齐全（含 v1→v2 演进记录与阶段 4B 核心回流修复闭环）；
-- [ ] Qoder 多 Agent 分工、4 个 Plugin 调用与 `/code-review` 关键截图已留存（Windows 脚本 fix 已入 `90e3f09`，截图与 E2E 启动器尾项待补）；
-- [x] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现（macOS/Linux 已验证；Windows 兼容补丁已入 `90e3f09`，Windows 实机尚未运行）；
-- [x] 后端 `ruff check` 0 报错、`test_delivery_loop.py`（15 项）+ `test_delivery_gate_matrix.py`（12 项）+ PG 16 I1 结算全绿（全量回归 396 passed）；
+- [x] `docs/deliver/01~04` 四份交接文档齐全（含 v1→v2 演进记录与阶段 4B 多轮 QA→Dev 回流修复闭环）；
+- [ ] Qoder 多 Agent 分工、4 个 Plugin 调用与 `/code-review` 关键截图已归档留存；
+- [x] `alembic upgrade head`（`0033`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`、`record_meta_handoff.py` 本地一键可复现（macOS 已全通；Windows Python 脚本/E2E 已适配至 `9cf857f`）；
+- [x] 后端 `ruff check` 0 报错、交付专项 **84 passed**（含 10 类边界 16 项 + I4 门禁差分 12 行 + PG 16 I1 结算 + Windows 兼容 4 项，全量回归 399+ passed）；
 - [x] 前端 `i18n:check` / `typecheck` / `vitest`（49 项）/ `build`（`577.6/580 kB`）全绿；
 - [x] Playwright E2E `competition-delivery-loop.spec.ts` 全绿（5.8s，0 console error / 5xx）；
 - [x] Meta-DELIVER 证据链已入链并校验通过（`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）；
-- [ ] Windows 尾项收口（`playwright.config.ts` python 选择、`02` Windows 说明、Windows 实机复测）+ `PPT` Plugin 生成 3–5 页路演 PPT；
-- [ ] 现场可 30 秒演示「确认卡先红后绿」+「手改 DB 一行证据链当场断红」；
+- [ ] 执行【指令 4C-WinBuild】（修复基线 `web/scripts/*.mjs` Windows `fileURLToPath` + `.gitattributes`）+ Windows 同事机实测 + 【终版指令 5】生成 3–5 页路演 PPT；
+- [ ] 现场可 2 分钟内一镜到底演示「确认卡先红后绿 + 接口矛盾拦截 + 反事实推演 + 手改 DB 一行证据链当场断红」；
 - [x] 所有改动集中在 `feat/deliver-loop` 分支，与 `baseline-pre-comp` 差异清晰可核验。

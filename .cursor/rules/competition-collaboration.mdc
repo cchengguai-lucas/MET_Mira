@@ -1,0 +1,32 @@
+---
+description: Mira 挑战赛（DELIVER）Mac + Windows 双端协作、Qoder 合规红线与实时 Todo 同步规则
+alwaysApply: true
+---
+
+# Mira 参赛双端协作与合规统一规则（Mac + Windows 必遵）
+
+1. **Qoder 唯一工程开发红线（最高优先级）**
+   - 规定开发时段（12 月 2 日 14:00 — 12 月 3 日 10:30）内，`mira-bundle/MET_Jira/` 下的**所有业务代码、测试代码、构建脚本与工程交付物（`docs/deliver/01~04`）修改，必须 100% 在 Qoder 内使用其内置多 Agent / Plugins 完成**。
+   - **Cursor 仅限用于**：只读代码审查（Review）、架构与讲解梳理、运行本地测试/验证命令、维护外层参赛协同清单（`mira-bundle/03-现场TODO清单.md`、`06`、`07`、`08`）。**严禁使用 Cursor 直接编辑 `mira-bundle/MET_Jira/` 源码！** 如审查发现 Bug，生成修复指令交回 Qoder 执行。
+
+2. **实时进度唯一事实源（Single Source of Truth）**
+   - 每次会话开始或协助队友前，先读取 `mira-bundle/03-现场TODO清单.md` 与 `mira-bundle/08-人工验收与路演闭环讲解手册.md`。
+   - 任何任务完成后，必须实时同步更新 `mira-bundle/03-现场TODO清单.md`（标注 `[Mac ✅]` 或 `[Win ✅]`），遵循：
+     `git pull --rebase origin feat/deliver-loop` → 精确 `git add <指定文件>` → `git commit` → `git push origin feat/deliver-loop`。
+   - **严禁使用 `git add -A`、`git add .`、`git reset --hard` 或 `--force` 推送。**
+
+3. **分支保护与 10:30 停码锁版**
+   - 唯一工作分支：`feat/deliver-loop`。
+   - 严禁修改、合并或移动 `main` 分支与赛前基线标签 `baseline-pre-comp`（锁定在 `4e63712`）。
+   - **12 月 3 日 10:30 准时停码锁版**（打标签 `final-submission`），10:30 之后严禁修改任何代码、配置或影响核心结果的文件。
+
+4. **Mac（Lukas）+ Windows（队友）跨平台协作规范**
+   - **行尾换行符（Windows 必配）**：Windows 端克隆或拉取后必须执行 `git config core.autocrlf false`，确保工作区保持 `LF` 换行（否则 `CRLF` 会导致 `web/scripts/check-mira-theme.mjs` 的上游文件 SHA-256 校验报 `Mira theme drift` 并污染 Git diff）。
+   - **Python 解释器路径**：
+     - macOS：`.venv/bin/python` / `.venv/bin/pytest` / `.venv/bin/ruff`
+     - Windows PowerShell：`.venv\Scripts\python.exe`（跑 Playwright E2E 时设 `$env:METJIRA_PYTHON = "..\.venv\Scripts\python.exe"`）
+   - **回环代理隔离**：运行后端联调 Mock Jira（`127.0.0.1:18787`）或 E2E 时，确保环境变量 `NO_PROXY=127.0.0.1,localhost`。
+   - **前端包体红线**：`entry JS <= 580 kB`（当前 `577.6 kB`）、`all CSS <= 262 kB`（当前 `261.4 kB`），严禁破坏懒加载与包体预算。
+
+5. **数据安全与防泄露铁律**
+   - 严禁读取、打印或提交 `.env`、`configs/ldap.env`、`data/`、`*.db`、`*.sqlite*`、任何个人 API Key，以及本地二进制模板 `mira-bundle/挑战赛-16-9-选手路演PPT模版.pptx`。

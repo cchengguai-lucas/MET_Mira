@@ -1,115 +1,117 @@
-# Mira 参赛全流程 & 现场 Todo List（2026-12-02 ~ 12-03 实战版）
+# Mira 参赛全流程 & 实时同步 Todo List（Mac + Windows 双端统一版）
 
-> 已对照《赛事解读（参赛者版）》03/04/05/08/09/10/11 节全面更新。
+> **最后同步时间**：2026-12-02 18:50（当前最新代码提交：`feat/deliver-loop` @ `9cf857f`）
 > - **挑战方向**：`DELIVER / 全流程交付`
 > - **规定开发时段**：**12 月 2 日 14:00 — 12 月 3 日 10:30**（10:30 参评版本定稿 / 停码锁版，10:30—11:00 提交作品材料）
-> - **次日官方日程（DAY 02）**：08:45 入场 → 09:00—10:30 继续开发调试测试 → 10:30 定稿 → 10:30—11:00 提交材料 → **11:00—12:50 午餐/候场** → **12:50—15:50 现场 Demo 路演** → 16:00—16:30 评分与技术复核 → 16:30—17:30 颁奖与点评
-> - **核心铁律**：14:00 后多 Agent 协作开发**全部在 Qoder 内使用其内置能力完成**，不得接入外部 Agent 工具承担协作开发；保留完整「任务 — 过程 — 结果」证据链。
-> - 配套文档：直接喂给 Qoder 请用 `06-Qoder多Agent开发计划.md`；人工现场逐项核对请用 `07-现场操作说明书.md`。
+> - **次日官方日程（DAY 02）**：08:45 入场 → 09:00—10:30 继续开发调试测试 → 10:30 定稿 → 10:30—11:00 提交材料 → **11:00—12:50 午餐/候场** → **12:50—15:50 现场 Demo 路演（5 分钟/队）** → 16:00—16:30 评分与技术复核 → 16:30—17:30 颁奖与点评
+> - **配套文档**：Qoder 指令库见 `06-Qoder多Agent开发计划.md`；现场手顺见 `07-现场操作说明书.md`；**Mac/Windows 双端验收、路演讲稿与 Qoder PPT Plugin 终版 Prompt 见 `08-人工验收与路演闭环讲解手册.md`**。
 
 ---
 
-## 阶段一：赛前准备（12 月 2 日 14:00 前完成）
+## 零、双端协作与 Cursor 访问统一规则（Mac + Windows 团队成员 & AI 必遵）
 
-- [x] **下载并整理工程与文档**：`MET_Jira` 主工程、`MET_Jira-ops` 独立运维台及参赛文档已就位。
-- [x] **完成本地基线部署**：PostgreSQL 16（Docker `127.0.0.1:5433`）+ Python `.venv` + Node v22 + 前端 `web/dist` 构建完成，`http://127.0.0.1:8800/api/health` 返回 200，`admin / MetJira123!` 登录正常。
-- [x] **准备 LLM 双保险方案（主用 + 离线兜底）**：
-  - [x] 已在 Settings（`/settings/llm`）新增模型配置页，支持本地 Ollama / Google Gemini / OpenAI 兼容接口一键切换与自动适配；
-  - [x] 主用云端：Gemini API（`gemini-4-neon`，已验证 `reachable: true` + `tool_mode: native`）；
-  - [x] 离线兜底：本地 Ollama（`qwen2.5:14b`，已验证 `reachable: true` + `tool_mode: native`）。
-- [x] **生成本地演示沙箱初版数据**：`scripts/demo/seed_local_cases.py --reset` 已验证可用（4 个项目 + 5 个标杆 Case + 基线 v1 + 级联阻塞链 + 7 个多角色账号）。
-- [x] **跑通赛前基线测试并记录现状**：
-  - 前端：`i18n:check` / `typecheck` / `vitest` (33/33) / `build` (`579.9/580 kB`) 全绿；
-  - 后端：`pytest` 326 passed / 8 skipped / 2 处赛前既有失败（`test_help_kb.py` 标题文本差异、`test_software_readiness.py` 初始状态校验，已如实记录，可在赛时由 QA Agent 一并排查验证）。
-- [x] **确认 Playwright 浏览器就绪**：Chromium 已装入 `~/Library/Caches/ms-playwright/`，`e2e/login.spec.ts` 冒烟 3/3 通过（运行 E2E 时带 `PATH="../.venv/bin:$PATH"`）。
-- [x] **打赛前基线 Git Tag**：`baseline-pre-comp`（`4e63712`）已打标并推送 GitHub，作为开赛核验起点。
-- [x] **在 Qoder 中打开工程并安装 4 个核心 Plugin**：`Superpowers`、`Architecture Visualization`、`Design Review`（/ `Chrome DevTools`）、`PPT`，同时确认内置 Multiagent 与 `/code-review` 可用。
-- [ ] **开赛前确认官方边界**：确认《05 节》中“参赛作品自身调用外部模型 API”的官方口径（如限海外 API，立即在 `/settings/llm` 秒切本地 Ollama 或百炼）。
+> 无论你（或你的 Cursor 助手）在 **macOS（Lukas）** 还是 **Windows（队友）** 打开本仓库或访问本文件，必须严格遵循以下 5 条统一规则（已同步固化至 `.cursor/rules/competition-collaboration.mdc`）：
 
----
-
-## 阶段二：规定开发时段（12 月 2 日 14:00 — 12 月 3 日 10:30，全程 Qoder 内置多 Agent）
-
-> **核心主需求（终版 · 查重校准）**：《Mira 可信交付控制面：机电软接口契约与矛盾拦截（I2-L0/L1）× 副作用预演回执（I1）× 反事实沙盘（I3a）× Meta-DELIVER 证据链（I5）》
-> 详细指令与 4-Agent 分工契约见 `06-Qoder多Agent开发计划.md`。
-
-### Milestone 1：开赛建分支 & Agent A 需求升级与架构拆解（12/2 14:00—15:20）
-- [x] 拉出赛事开发分支：`git checkout -b feat/deliver-loop`（基线为 `baseline-pre-comp`）。
-- [x] **Agent A v1 初版 PRD（`2cbe741`）已产出并保留历史**。
-- [x] **Agent A v2 架构 PRD（`c086a0d`）已产出并含 `Architecture Visualization` 架构图**。
-- [ ] 向技术组报备初始项目版本（`4e63712`）与本轮主需求。
-- [ ] 截图留存 Qoder Agent A v1→v2 升级过程记录。
-
-### Milestone 2：Agent B 预演沙盒/证据链引擎 + PostgreSQL 行锁补丁 + I2-L1 矛盾拦截（12/2 15:20—18:45 · 已完成 `aea8304`）
-- [x] 由 **Agent B（后端开发 Agent）** 承接 `01-prd-architecture.md`（v2）并执行**指令 2B 补丁**，实现：
-  - [x] I1 回滚沙盒预演器与世界状态指纹（`dry_run.py` + `agent_tools.py` + `routers/agent.py`；排除 `apply_workflow`/`apply_cascade`，门禁拦截出红卡，confirm 漂移返回 409，**同时打通 SQLite 与 PostgreSQL `SELECT ... FOR UPDATE` 结算**）；
-  - [x] I5 交付证据链（Alembic `0033_delivery_ledger.py` + `ledger.py` + `/ledger/verify` + `scripts/demo/record_meta_handoff.py`；预演期间禁用写入）；
-  - [x] I2-L0 + L1 跨专业接口影响域标注与**提交前自相矛盾探测拦截**（`scheme.py`，保持 fail-closed 与三方全清不变量）；
-  - [x] I3a 只读反事实交期沙盘（`/simulate-schedule` + 只读 Agent 工具 `simulate_schedule`）；
-  - [x] 底座：`delivery_loop.py`（4 阶段投影、`advance`、`delivery-metrics`）、`mock_software_jira.py`、`seed_competition_sandbox.py --reset`。
-- [x] 跑通 `alembic upgrade head`、`ruff check`、PostgreSQL I1 实测（11 passed）与核心单测（126 passed），产出 `docs/deliver/02-backend-handoff.md` 并提交 `aea8304`（待补截图留存）。
-
-### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与影响域/矛盾 UI（12/2 19:30—21:30 · 已完成 `05defa3`）
-- [x] 由 **Agent C（前端开发 Agent）** 承接 `01`（v2）与 `02` 交接文档，实现（全部懒加载）：
-  - [x] `ActionReceipt.tsx`（AI 确认卡红/绿副作用回执 + 世界状态指纹）；
-  - [x] `DeliveryLedgerCard.tsx` + `DeliveryMetricsCard.tsx`（一键校验证据链绿/红断链提示 + Meta-DELIVER 视图 + 4 项效能指标）；
-  - [x] `DeliveryLoopPanel.tsx` + `SchemeSign.tsx` 影响域徽标与 L1 矛盾拦截 409 冲突提示；
-  - [x] 补齐 `web/src/locales/en/` 英文翻译，保持入口包体 `577.6 kB <= 580 kB`、全部 CSS `261.4 kB <= 262 kB`。
-- [x] 产出交接文档 `docs/deliver/03-frontend-handoff.md`，完成 `Design Review` 审查并跑通 `npm run i18n:check && npm run typecheck && npm test && npm run build`，提交 `05defa3`（待补截图留存；真实浏览器视觉/键盘走查与 3 处查询刷新小问题转入 Milestone 4）。
-
-### Milestone 4：Agent D 边界单测 + I4 门禁差分 + E2E + 回流修复 + Meta 链锚定（主体 + Windows 脚本兼容已完成 `3d6c7f0`..`d82648a` · 余 E2E 启动器与截图）
-- [x] 由 **Agent D（测试与验收 Agent）** 承接全部交接产物，独立编写并执行：
-  - [x] 后端专项 `pytest`（10 类边界 15 项 + PostgreSQL I1 结算 + **I2-L1 矛盾拦截 409** + **I4 门禁差分测试 12 项** + Windows 脚本兼容 3 项 + 全量回归 399 passed）；
-  - [x] 全链路 Playwright E2E（`web/e2e/competition-delivery-loop.spec.ts` 5.8s 通过，0 console error / 5xx）；
-  - [x] 完成阶段 4B 核心回流修复并提交 `3d6c7f0`（`isSyncOnlyResult` 文案、3 处缓存刷新、403 旧数据隐藏、`ongoing` 指标挂载、`SCHEDULE_*` 翻译、无障碍焦点、基线单测遗留修复）与 `d1a3100`（E2E 样本种子）；
-  - [x] 执行 `record_meta_handoff.py` 把 4-Agent 交接记录写入证据链并校验全绿（`897ca3c`，`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`）；
-  - [x] 产出最终验收报告 `docs/deliver/04-qa-delivery-report.md`（`e1340fa`），并已 push 至 `origin/feat/deliver-loop` 供队友审核。
-- [ ] **阶段 4B 尾项收口（发 `06` 中【指令 4B-Win】给 Qoder）**：
-  - [x] 补齐 **Windows 演示脚本兼容**（`seed_competition_sandbox.py`、`record_meta_handoff.py` 条件 `fcntl`/`msvcrt.locking`、`getattr(os, "O_NOFOLLOW", 0)`、POSIX-only uid/mode 校验）并复测（`90e3f09`，3 项单测 + 无 `.env` 冒烟；`d82648a` 补 PowerShell 示例）；
-  - [ ] 补 `playwright.config.ts` 的 `python3` → 平台自适应（`METJIRA_PYTHON`）与 `02-backend-handoff.md` Windows 说明；
-  - [ ] Windows 实机复测并补跑 `/code-review`，截齐 Qoder 4-Agent / Plugin / Review 过程截图。
+1. **Qoder 唯一工程开发红线（严防违规）**：
+   - `mira-bundle/MET_Jira/` 内**所有业务代码、测试代码、构建脚本与 `docs/deliver/01~04` 交接文档的修改，必须 100% 在 Qoder 内完成**。
+   - **Cursor 仅限用于**：只读代码审查（Review）、运行本地测试/验证命令、梳理路演逻辑、阅读与勾选维护外层协同文档（`mira-bundle/03`、`06`、`07`、`08`）。**严禁使用 Cursor 直接改任何源码文件**；如发现问题，写成修复指令发回 Qoder 执行。
+2. **本文件是唯一实时 Todo 真相源**：
+   - 每次开始工作前先同步：`git pull --rebase origin feat/deliver-loop`；
+   - 每完成一项验证或任务，在本文件对应项打 `[x]` 并标注 `[Mac ✅]` 或 `[Win ✅]`，按文件名精确提交推送：
+     `git add mira-bundle/03-现场TODO清单.md && git commit -m "docs(todo): update <事项>" && git push origin feat/deliver-loop`（**严禁 `git add -A` 或 `git add .`**）。
+3. **分支保护与 10:30 锁版**：
+   - 唯一赛事分支：`feat/deliver-loop`；严禁触碰 `main` 与赛前基线标签 `baseline-pre-comp`（锁定在 `4e63712`）；**12/3 10:30 准时停码打标 `final-submission`**。
+4. **Windows ↔ Mac 兼容铁律**：
+   - **Windows 必做第 1 步**：执行 `git config core.autocrlf false`（保持工作区 `LF` 换行！否则 Windows 自动转 `CRLF` 会导致前端 `check-mira-theme.mjs` 上游文件 SHA-256 校验失败并污染 diff）；若克隆时已转成 CRLF，执行 `git checkout -- .` 恢复。
+   - **解释器与回环代理**：Mac 用 `.venv/bin/python`，Windows PowerShell 用 `.venv\Scripts\python.exe`（跑 Playwright E2E 时设 `$env:METJIRA_PYTHON = "..\.venv\Scripts\python.exe"`）；联调本地 Mock Jira 时设置 `NO_PROXY=127.0.0.1,localhost`。
+5. **严防密钥与本地脏文件入库**：
+   - 严禁读取或提交 `.env`、`data/`、`*.sqlite*`、任何个人 API Key，以及本地二进制模板 `mira-bundle/挑战赛-16-9-选手路演PPT模版.pptx`。
 
 ---
 
-## 阶段三：DAY 02 官方日程（12 月 3 日）
+## 阶段一：赛前准备（12 月 2 日 14:00 前 · 已完成）
+
+- [x] **工程、本地基线部署与双模型容灾就绪**：PostgreSQL 16（`127.0.0.1:5433`）+ Gemini（`gemini-4-neon`）/ 本地 Ollama（`qwen2.5:14b`）秒切 + Playwright Chromium。
+- [x] **赛前基线 Git Tag 锁定**：`baseline-pre-comp`（`4e63712`）已推送 GitHub。
+- [x] **Qoder 环境与 4 核心 Plugins 就绪**：`Superpowers`、`Architecture Visualization`、`Design Review`（/ `Chrome DevTools`）、`PPT` 及内置 `/code-review`。
+
+---
+
+## 阶段二：Qoder 4-Agent 核心研发与回流修复（12 月 2 日 14:00 — 18:45 · 已完成至 `9cf857f`）
+
+### Milestone 1：Agent A 架构拆解与 PRD v1→v2 升维（已完成）
+- [x] 拉出 `feat/deliver-loop`，保留 v1 初版 PRD（`2cbe741`），增量升级至 v2「先预演，再点头，后留证」架构并含 `Architecture Visualization` 架构图（`c086a0d`）。
+
+### Milestone 2：Agent B 预演沙盒/证据链引擎 + PG 行锁 + I2-L1 矛盾拦截（已完成 `aea8304`）
+- [x] 实现 I1 回滚沙盒与世界指纹（SQLite + PostgreSQL `SELECT ... FOR UPDATE` 结算）、I5 交付证据链（Alembic `0033` + `/ledger/verify` + `record_meta_handoff.py`）、I2-L0/L1 影响域与接口矛盾 409 拦截、I3a 反事实交期沙盘、`mock_software_jira.py`、`seed_competition_sandbox.py`，产出 `docs/deliver/02-backend-handoff.md`（126 core + 11 PG passed）。
+
+### Milestone 3：Agent C 前端回执卡 + 证据链校验 + 交接与矛盾 UI（已完成 `05defa3`）
+- [x] 全部懒加载实现 `ActionReceipt.tsx`、`DeliveryLedgerCard.tsx`、`DeliveryMetricsCard.tsx`、`DeliveryLoopPanel.tsx`、`SchemeSign.tsx` 增量及英文翻译，产出 `docs/deliver/03-frontend-handoff.md`（入口 JS `577.6/580 kB`，全站 CSS `261.4/262 kB`）。
+
+### Milestone 4：Agent D 独立验收 + I4 门禁差分 + E2E + 多轮 4B 回流修复 + Meta 链锚定（已完成至 `9cf857f`）
+- [x] 后端交付专项 **84 passed**（10 类冻结边界 16 项 + I4 门禁差分 12 项 + PG 16 I1 结算 + Windows 脚本兼容 4 项 + 全量回归 399+ passed），`ruff check` 0 报错 `[Mac ✅]`；
+- [x] Playwright E2E `competition-delivery-loop.spec.ts` 全绿（5.8s，0 console error / 5xx）`[Mac ✅]`；
+- [x] 多轮 QA→Dev 回流修复完成：
+  - [x] `3d6c7f0`：`isSyncOnlyResult` 文案、3 处前端缓存刷新、403 旧数据隐藏、`ongoing` 挂载、`SCHEDULE_*` 英文翻译、无障碍焦点、基线单测更新；
+  - [x] `90e3f09` + `d82648a`：演示脚本移除顶层 `fcntl` 强依赖（Windows `msvcrt.locking`）并补 PowerShell 说明；
+  - [x] `e22ba36`：修复 `record_meta_handoff.py` `_private()` 漏 `return`（P0）、`playwright.config.ts` 支持 `METJIRA_PYTHON` 与 `win32` 自动选 `python`、补齐 `02` PowerShell 示例、清零测试 lint；
+  - [x] `9cf857f`：加固无阻塞项 `no_op` 门禁拒绝审计码兜底、POSIX 专属单测条件跳过与 E2E Python 路径引号保护；
+- [x] Meta-DELIVER 四角色交接记录已入链并校验全绿（`897ca3c`，`head_seq = 7`，`head_hash = fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1`），产出 `docs/deliver/04-qa-delivery-report.md`（`e1340fa`）`[Mac ✅]`。
+
+---
+
+## 今晚必做 Todo List（12 月 2 日 19:00 — 23:30 · Mac & Windows 双机分工）
+
+### Todo 1：Windows 前端构建脚本微补丁（Mac 在 Qoder 内 2 分钟执行）
+- [ ] **[Mac · Lukas 在 Qoder 执行]** 投喂 `06` 或 `08` 中的 **【指令 4C-WinBuild】**：将基线遗留的 `web/scripts/*.mjs`（`check-i18n.mjs`、`check-mira-theme.mjs`、`check-bundle.mjs`、`prune-old-assets.mjs`）4 处 `new URL(..., import.meta.url).pathname` 改为 `fileURLToPath(...)`（避免 Windows Node 生成 `\C:\...` 导致 `npm run i18n:check` 和 `npm run build` 报错），并补 `.gitattributes`（`* text=auto eol=lf`）强制双端 LF，commit 后 `git push origin feat/deliver-loop`。
+
+### Todo 2：Windows 同事机实机验证与只读审查（队友在 Windows 执行）
+- [ ] **[Win · 队友执行]** 拉取最新 `feat/deliver-loop`（先配 `git config core.autocrlf false`），对照 `08-人工验收与路演闭环讲解手册.md` 第三节在 Windows PowerShell 实测：
+  - [ ] 后端交付专项 `pytest` 通过（84 passed）；
+  - [ ] 前端校验与构建通过（`npm run i18n:check && npm run typecheck && npm test && npm run build`）；
+  - [ ] 启动 Mock Jira `:18787` + 本机 Mira 服务，浏览器亲测「I1 红卡拦停 → Mock 待上机验证 → 绿卡推进 → I2-L1 方案矛盾 409 → I5 证据链校验」5 步闭环；
+  - [ ] 用 Cursor 只读核查 `docs/deliver/01~04` 与关键代码，确认无误后勾选本清单标注 `[Win ✅]` 并 push。
+
+### Todo 3：过程截图归档 + Qoder `PPT` Plugin 生成路演 PPT（Mac 主演机执行）
+- [ ] **[Mac · Lukas 执行]** 确认初始版本报备（`4e63712`）与外部模型 API 官方口径（若限海外 API，在 `/settings/llm` 5 秒切本地 Ollama `qwen2.5:14b`）。
+- [ ] **[Mac · Lukas 执行]** 归档 Qoder 工具过程截图（存桌面独立目录如 `~/Desktop/mira-submission/04-qoder-records/`，不入 Git）：
+  - [ ] Agent A（`Architecture Visualization` 架构图 & v1→v2 PRD）截图；
+  - [ ] Agent B（后端预演 + PG 行锁 + Mock Jira）截图；
+  - [ ] Agent C（`Design Review` + 包体预算通过）截图；
+  - [ ] Agent D（`/code-review` → 发现问题 → Dev 修复 `3d6c7f0`/`e22ba36`/`9cf857f` → QA 复测全绿）闭环截图。
+- [ ] **[Mac · Lukas 在 Qoder 执行]** 复制 `08`（或 `06`）中的 **【终版指令 5：Qoder `PPT` Plugin 自动生成 5 页路演 PPT】** 发给 Qoder，自动生成严格 **≤ 5 页** 的路演 PPT 初稿。
+
+### Todo 4：睡前 15 分钟双人联排（Mac + Windows 碰头）
+- [ ] **[双人联排]** 对照 `08-人工验收与路演闭环讲解手册.md` 第四节 5 分钟逐分钟讲稿与 2 分钟点击路线，掐表顺 **1 遍完整路演**（确认谁主讲、谁切窗口/敲篡改 SQL，Demo 严控 ≤ 2:00）。
+
+---
+
+## 阶段三：DAY 02 次日日程与 10:30 锁版清单（12 月 3 日）
 
 | 时间 | 官方安排 | 我方动作 |
 |---|---|---|
-| **08:45—09:00** | 选手入场 | 到场、通电、确认 Docker / Mira `:8800` / Mock Jira `:18787` / Ollama |
-| **09:00—10:30** | 继续开发、调试及测试 | Agent D 收尾 + 6 件套整理 + PPT + Demo 彩排与兜底录屏 |
-| **10:30** | 参评版本定稿 | 打 `final-submission` 标签，停码 |
-| **10:30—11:00** | 提交作品材料 | 钉钉表单上传 6 件套 |
-| **11:00—12:50** | （日程空档） | **午餐 + 候场**；设备保持待命，不再改代码 |
-| **12:50—15:50** | 现场 Demo 路演 | 5 分钟路演（按上场顺序）；严格用锁定版本 |
-| **16:00—16:30** | 评分与技术复核 | 待命应答技术组抽查 |
+| **08:45—09:00** | 选手入场 | 到场通电，确认 Docker PG `:5433`、Mira `:8800`、Mock Jira `:18787`、Ollama 在线 |
+| **09:00—10:15** | 继续开发、调试及测试 | PPT 终稿定版 + 重置干净沙箱数据 + 录 **2 分钟无剪辑兜底实操视频** + 打包 6 件套 |
+| **10:15—10:30** | 定稿锁定 | 核验 `git status` 干净、测试全绿，打 `final-submission` 标签并 push |
+| **10:30** | **参评版本定稿（硬红线）** | **准时停码！10:30 后不再改动任何代码、配置或影响核心结果的内容** |
+| **10:30—11:00** | 提交作品材料 | 钉钉表单上传 6 件套并逐一打开验证 |
+| **11:00—12:50** | （日程空档） | **午餐 + 候场**；保持笔记本充电、演示窗口与兜底视频就绪 |
+| **12:50—15:50** | 现场 Demo 路演 | 5 分钟路演（按上场顺序）；严格使用 `final-submission` 锁定版本 |
+| **16:00—16:30** | 评分与技术复核 | 待命应答技术组抽查（5 秒可跑 `git diff --stat` 与 `pytest`） |
 | **16:30—17:30** | 颁奖与点评 | 听点评、记录反馈 |
 
-### 09:00—10:30 收尾清单
-- [ ] **准备提交 6 件套（严格对照 08 节）**：
-  1. 可运行 Demo（本地启动脚本 + 一键重置沙箱脚本 + Mock 软件 Jira）；
-  2. 源码与锁定版本（`baseline-pre-comp..final-submission` 变更清单）；
-  3. 3–5 页项目说明 PPT（调用 Qoder `PPT` Plugin 生成并微调）；
-  4. Qoder 工具使用记录（关键对话、执行截图、所用 Skills 说明）；
-  5. 测试结果报告（实测输出 + 如实说明已知局限与适用条件）；
-  6. DELIVER 专项证据（`docs/deliver/01~04` 多 Agent 分工与任务交接记录）。
-- [ ] **2 分钟 Demo 掐表彩排 + 录兜底视频**：
-  - 完整执行一次沙箱重置，掐表在 **2 分钟内** 跑通核心闭环；
-  - 录制一段 2 分钟无剪辑实操兜底视频；
-  - 备好多角色浏览器窗口（PM/admin、Mock Jira 控制台、验证终端）。
-- [ ] **10:30 严格停码锁版（参评版本定稿）**：
-  - `git commit -m "chore(deliver): lock final submission (ledger head_seq=<N>, head_hash=<hash>)" && git tag final-submission && git push origin feat/deliver-loop --tags`
-  - 记录最终 Commit SHA 与证据链 `head_seq`/`head_hash`；**10:30 后不再改动任何代码、配置或影响核心结果的内容**。
-
----
-
-## 阶段四：材料上传、午餐候场与路演（12 月 3 日 10:30 以后）
-
-- [ ] **10:30—11:00**：通过指定钉钉表单上传全部 6 件套材料，核对附件可正常打开。
-- [ ] **11:00—12:50**：午餐 + 候场；确认笔记本电量、投屏线、Demo 窗口与兜底视频仍可用。
-- [ ] **12:50—15:50 现场 Demo 路演**（5 分钟分配，对照 09 节）：
-  - `0:00—1:00` 核心问题与目标（明确区分赛前基线与赛时主需求、主动声明借鉴业界范式、锚定机电软门禁与 Meta-DELIVER 创新）；
-  - `1:00—3:00` 2 分钟高能可运行 Demo（I1 回执先红后绿 + Mock Jira → I2-L0/L1 接口矛盾拦截与影响域 → I3a 反事实沙盘 → I5 当场篡改 DB 校验断红）；
-  - `3:00—4:00` 技术实现与 Qoder 多 Agent 分工交接过程（含 I4 门禁差分 & 回流修复）+ 测试验收结果；
-  - `4:00—5:00` 评委问答（备好 5 秒 `git diff --stat` 与诚实边界速答）。
-- [ ] **16:00—16:30**：评分与技术复核待命。
-- [ ] **16:30—17:30**：颁奖与点评。
+### 明早 09:00—10:30 必勾收尾项
+- [ ] **录制 2 分钟一镜到底兜底视频**（放桌面，防投屏/网络异常）。
+- [ ] **10:30 准时停码锁版**：
+  ```bash
+  git -C /Users/Lukas/MET_Mira status -sb
+  git -C /Users/Lukas/MET_Mira tag -a final-submission -m "Final submission (Meta-DELIVER head_seq=7, head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1)"
+  git -C /Users/Lukas/MET_Mira push origin feat/deliver-loop --tags
+  ```
+- [ ] **10:30—11:00 钉钉上传提交 6 件套**：
+  - [ ] ① 可运行 Demo（含 Mac/Windows 双端说明、`.env.local.example`、Mock Jira 与一键重置沙箱脚本）；
+  - [ ] ② 源码或工程材料（GitHub 仓库 + `baseline-pre-comp` `4e63712` + `final-submission` SHA）；
+  - [ ] ③ 3–5 页项目说明 PPT（Qoder `PPT` Plugin 生成定稿）；
+  - [ ] ④ AI 工具使用记录（Qoder 4-Agent 分工、4 Plugins 与 `/code-review` 过程截图说明）；
+  - [ ] ⑤ 测试结果报告（`docs/deliver/04-qa-delivery-report.md`，含实测结果与诚实局限）；
+  - [ ] ⑥ DELIVER 专项证据（`docs/deliver/01~04` 四份交接文档 + 分阶段 Git commits + 链上 Meta-DELIVER 记录）。
