@@ -6,9 +6,16 @@ import json
 from hashlib import sha256
 
 from sqlalchemy import func, select, text
+from test_software_readiness import (
+    VERIFY,
+    _confirm_scheme,
+    _ids,
+    _issue,
+    _stamp_done,
+    _to,
+)
 
 from backend.db import session_factory
-from backend.services.canonical import cjson
 from backend.models import (
     ActivityLog,
     AgentAction,
@@ -22,14 +29,7 @@ from backend.models import (
     User,
     Watcher,
 )
-from test_software_readiness import (
-    VERIFY,
-    _confirm_scheme,
-    _ids,
-    _issue,
-    _stamp_done,
-    _to,
-)
+from backend.services.canonical import cjson
 
 ALL_DOMAINS = ["electrical", "process", "software"]
 
@@ -161,7 +161,7 @@ def test_preview_is_a_pure_receipt(admin, monkeypatch):
     assert _counts() == before
     assert _ledger_total(admin) == ledger_before
     assert _state(admin, key) == state_before
-    assert admin.get(f"/api/agent/actions").json()["actions"] == []
+    assert admin.get("/api/agent/actions").json()["actions"] == []
     assert noise == []
     # The preview link token is not a confirmable receipt.
     replay = admin.post(route, json={"action": "advance_status", "dry_run": True,
@@ -487,7 +487,10 @@ def test_subset_annotations_are_informational_not_a_gate(admin, monkeypatch):
 
     key, ids, _ = _signed(admin, tester_id=_me(admin), **VERIFY)
     assert admin.patch(f"/api/issues/{key}", json={"scheme_action": "unlock"}).status_code == 200
-    assert admin.patch(f"/api/issues/{key}", json={"scheme_note": "接口电平改为 NPN。"}).status_code == 200
+    assert (
+        admin.patch(f"/api/issues/{key}", json={"scheme_note": "接口电平改为 NPN。"}).status_code
+        == 200
+    )
     monkeypatch.setattr(
         "backend.services.scheme.compare_notes",
         lambda old, new, title: SchemeReview(

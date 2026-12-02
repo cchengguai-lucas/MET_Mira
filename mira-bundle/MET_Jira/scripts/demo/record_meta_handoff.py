@@ -163,7 +163,7 @@ def append_handoffs(db, project, operator, rows):
 
 
 def _private(path):
-    require_private_path(path)
+    return require_private_path(path)
 
 
 def _import_sandbox(sandbox, password, rows):

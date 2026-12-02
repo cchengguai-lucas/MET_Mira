@@ -7,6 +7,7 @@ const port = Number(process.env.METJIRA_E2E_PORT ?? 8810)
 const baseURL = `http://127.0.0.1:${port}`
 const mockPort = Number(process.env.METJIRA_E2E_MOCK_PORT ?? 18821)
 const mockToken = process.env.METJIRA_E2E_MOCK_TOKEN ?? 'mira-e2e-synthetic-token'
+const python = process.env.METJIRA_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3')
 const dataDir = join(tmpdir(), `metjira-e2e-${runId}`)
 
 export default defineConfig({
@@ -16,7 +17,7 @@ export default defineConfig({
   use: { baseURL, trace: 'retain-on-failure' },
   webServer: [
     {
-      command: `cd .. && python3 -m uvicorn backend.main:app --port ${port}`,
+      command: `cd .. && ${python} -m uvicorn backend.main:app --port ${port}`,
       url: `${baseURL}/api/health`,
       timeout: 60_000,
       reuseExistingServer: false,
@@ -37,7 +38,7 @@ export default defineConfig({
       },
     },
     {
-      command: `cd .. && python3 scripts/demo/mock_software_jira.py --port ${mockPort}`,
+      command: `cd .. && ${python} scripts/demo/mock_software_jira.py --port ${mockPort}`,
       url: `http://127.0.0.1:${mockPort}/`,
       timeout: 60_000,
       reuseExistingServer: false,

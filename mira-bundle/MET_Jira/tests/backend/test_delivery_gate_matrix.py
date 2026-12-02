@@ -10,9 +10,6 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import select
-
-from backend.db import session_factory
-from backend.models import Issue
 from test_software_readiness import (
     VERIFY,
     _confirm_scheme,
@@ -21,6 +18,9 @@ from test_software_readiness import (
     _through_dev,
     _to,
 )
+
+from backend.db import session_factory
+from backend.models import Issue
 
 VERIFY_ORDER = [
     "tester_id",
@@ -82,13 +82,15 @@ def _break(admin, key: str, field: str) -> None:
     if field == "scheme_note":
         _set(key, scheme_note="")
     elif field == "scheme_locked":
-        assert admin.patch(f"/api/issues/{key}", json={"scheme_action": "unlock"}).status_code == 200
+        unlocked = admin.patch(f"/api/issues/{key}", json={"scheme_action": "unlock"})
+        assert unlocked.status_code == 200
     elif field in {"electrical_scheme_ok", "process_scheme_ok", "software_scheme_ok"}:
         _set(key, **{field: None})
     elif field == "software_jira_key":
         _set(key, software_jira_key="")
     elif field == "software_owner_id":
-        assert admin.patch(f"/api/issues/{key}", json={"software_owner_id": None}).status_code == 200
+        cleared = admin.patch(f"/api/issues/{key}", json={"software_owner_id": None})
+        assert cleared.status_code == 200
     elif field == "tester_id":
         assert admin.patch(f"/api/issues/{key}", json={"tester_id": None}).status_code == 200
     elif field in {"verify_method", "verify_criteria"}:

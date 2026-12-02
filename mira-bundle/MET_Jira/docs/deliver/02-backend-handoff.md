@@ -145,6 +145,26 @@ export MIRA_SANDBOX_PASSWORD='<synthetic-local-password-8+>'
 
 脚本要求操作者拥有的系统临时目录（0700）和精确回环 origin。合成管理员登录名为 `admin`，密码由操作者指定、脚本不打印；数据库位置以 `mira-competition.json` 的 `database`、`data_dir` 为准。每次 reset 创建新 SQLite 文件并原子切换清单，不删除旧库；本机 Mock reset 与写清单不是跨进程原子事务，失败可用同一目录重跑。5 个 Case 对应缺软件签、已签后改方案、软件交接、分诊/依赖、返工演示起点；Case 5 还未预置真实 reopen 历史。
 
+Windows PowerShell 使用 `.venv\Scripts\python.exe`（Mock 与沙箱共用同一合成 token；沙箱位于 `%TEMP%` 下）：
+
+```powershell
+$MIRA_PY = ".venv\Scripts\python.exe"
+$env:MIRA_MOCK_JIRA_TOKEN = "<synthetic-token>"
+Start-Process $MIRA_PY -ArgumentList "scripts/demo/mock_software_jira.py --port 18787"
+$env:MIRA_SANDBOX_PASSWORD = "<synthetic-local-password-8+>"
+$SANDBOX = Join-Path $env:TEMP "mira-competition"
+New-Item -ItemType Directory -Force $SANDBOX | Out-Null
+& $MIRA_PY scripts/demo/seed_competition_sandbox.py --reset --sandbox-dir $SANDBOX --mock-url http://127.0.0.1:18787
+```
+
+`web/` 下的 E2E 由 `playwright.config.ts` 按平台选择解释器（Windows `python`，其他 `python3`），可用 `METJIRA_PYTHON` 覆盖为 `.venv\Scripts\python.exe`：
+
+```powershell
+$env:METJIRA_PYTHON = "..\.venv\Scripts\python.exe"
+$env:METJIRA_E2E_PORT = "18820"
+npx playwright test e2e/competition-delivery-loop.spec.ts
+```
+
 迁移使用相同源码隔离方式，`METJIRA_DATABASE_URL` 明确指向合成库：
 
 | 验证环境 | `python -m alembic upgrade head` 结果 |

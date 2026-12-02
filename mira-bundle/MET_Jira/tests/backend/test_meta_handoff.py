@@ -1,4 +1,6 @@
 import hashlib
+import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -57,6 +59,87 @@ def history(tmp_path):
     commits.extend(commit(name, evidence) for name in FILES[1:])
     (root / FILES[0]).write_bytes(b"Uncommitted bytes\n")
     return tmp_path, initial, tuple(commits), a
+
+
+@pytest.fixture
+def sandbox(tmp_path):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from backend.db import Base
+    from backend.models import Project, User
+    from backend.security import hash_password
+
+    password = "synthetic-pass"
+    target = tmp_path / "sandbox"
+    target.mkdir()
+    target.chmod(0o700)
+    run = target / "mira-run-fixture"
+    run.mkdir()
+    run.chmod(0o700)
+    database = run / "mira.sqlite3"
+    engine = create_engine(f"sqlite:///{database}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db, db.begin():
+        db.add(
+            User(
+                username="admin",
+                display_name="Synthetic Admin",
+                password_hash=hash_password(password),
+                enabled=True,
+                is_admin=True,
+            )
+        )
+        db.add(Project(key="DELIVER", name="Mira 赛事演示（合成）"))
+    engine.dispose()
+    manifest = target / "mira-competition.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "project_key": "DELIVER",
+                "cases": {},
+                "mock_generation": 1,
+                "ledger": {},
+                "metrics": {},
+                "database": str(database),
+                "data_dir": str(run / "runtime"),
+                "mock_url": "http://127.0.0.1:1",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    manifest.chmod(0o600)
+    lock = target / ".mira-competition.lock"
+    lock.write_text("", encoding="utf-8")
+    lock.chmod(0o600)
+    return target, password
+
+
+def test_import_sandbox_appends_handoffs_and_verifies_ledger(history, sandbox):
+    from scripts.demo.record_meta_handoff import _import_sandbox, build_payloads
+
+    repo, initial, commits, _ = history
+    rows = build_payloads(repo, "refs/heads/contest", commits, phase_one=initial)
+    target, password = sandbox
+    result = _import_sandbox(target, password, rows)
+    assert result["imported"] == 4
+    assert result["ledger"]["valid"] is True
+    assert result["ledger"]["total"] == 4
+
+
+def test_import_sandbox_refuses_a_held_sandbox_lock(history, sandbox):
+    from scripts.demo.record_meta_handoff import _import_sandbox, build_payloads
+    from scripts.demo.seed_competition_sandbox import lock_nonblocking
+
+    repo, initial, commits, _ = history
+    rows = build_payloads(repo, "refs/heads/contest", commits, phase_one=initial)
+    target, password = sandbox
+    fd = os.open(target / ".mira-competition.lock", os.O_RDWR)
+    with os.fdopen(fd, "r+") as held:
+        lock_nonblocking(held)
+        with pytest.raises(OSError):
+            _import_sandbox(target, password, rows)
 
 
 def test_meta_reads_only_ordered_committed_blobs(history):
