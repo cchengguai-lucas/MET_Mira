@@ -1,17 +1,26 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
 import secrets
+import stat
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 
+if os.name == "posix":
+    import fcntl as _fcntl
+
+    _msvcrt = None
+else:  # pragma: no cover - exercised on Windows only
+    _fcntl = None
+    import msvcrt as _msvcrt
+
+IS_POSIX = _fcntl is not None
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = "mira-competition.json"
 LOCK = ".mira-competition.lock"
@@ -28,6 +37,40 @@ def mock_origin(value):
     if not match or int(match[1]) > 65535:
         raise ValueError("Mock URL must be an explicit http://127.0.0.1:<port> origin")
     return value
+
+
+def lock_nonblocking(handle, *, posix=None):
+    if posix is None:
+        posix = IS_POSIX
+    if posix:
+        _fcntl.flock(handle.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+    else:
+        handle.seek(0)
+        _msvcrt.locking(handle.fileno(), _msvcrt.LK_NBLCK, 1)
+
+
+def resolve_temp_path(path):
+    candidate = Path(path)
+    info = candidate.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        raise ValueError("Path must not be a symlink")
+    if not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):
+        raise ValueError("Path must be a regular file or directory")
+    resolved = candidate.resolve(strict=True)
+    if not resolved.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        raise ValueError("Path must stay under the system temp directory")
+    return resolved
+
+
+def require_private_path(path, *, posix=None, mode_check=True):
+    if posix is None:
+        posix = IS_POSIX
+    resolved = resolve_temp_path(path)
+    if posix:
+        info = resolved.stat()
+        if info.st_uid != os.getuid() or (mode_check and info.st_mode & 0o077):
+            raise ValueError("Path must be operator owned with mode 0700")
+    return resolved
 
 
 def _request(client, method, route, payload=None):
@@ -272,21 +315,23 @@ def main():
         parser.error("Run from a source-only project copy with no .env")
     try:
         origin = mock_origin(args.mock_url)
-        target = args.sandbox_dir.resolve(strict=True)
-        if not target.is_dir() or not target.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        target = require_private_path(args.sandbox_dir)
+        if not target.is_dir():
             raise ValueError(
                 "Sandbox must be an existing private directory under the system temp directory"
             )
-        if target.stat().st_uid != os.getuid() or target.stat().st_mode & 0o077:
-            raise ValueError("Sandbox must be owned by the operator with mode 0700")
         if any(
             p.name not in {MANIFEST, LOCK} and not p.name.startswith("mira-run-")
             for p in target.iterdir()
         ):
             raise ValueError("Sandbox directory contains unrelated entries")
-        fd = os.open(target / LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fd = os.open(
+            target / LOCK,
+            os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as lock:
+            lock_nonblocking(lock)
             run = Path(tempfile.mkdtemp(dir=target, prefix="mira-run-"))
             _configure(run, origin, token, password)
             from fastapi.testclient import TestClient

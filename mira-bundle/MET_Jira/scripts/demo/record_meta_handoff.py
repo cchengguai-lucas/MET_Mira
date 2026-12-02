@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
 import re
 import subprocess
-import tempfile
 from pathlib import Path
 
-from scripts.demo.seed_competition_sandbox import LOCK, MANIFEST, ROOT
+from scripts.demo.seed_competition_sandbox import (
+    LOCK,
+    MANIFEST,
+    ROOT,
+    lock_nonblocking,
+    require_private_path,
+)
 
 PREFIX = "mira-bundle/MET_Jira/docs/deliver/"
 PHASES = {
@@ -159,9 +163,7 @@ def append_handoffs(db, project, operator, rows):
 
 
 def _private(path):
-    info = path.stat()
-    if path.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError("Expected a private operator-owned synthetic sandbox path")
+    require_private_path(path)
 
 
 def _import_sandbox(sandbox, password, rows):
@@ -172,16 +174,15 @@ def _import_sandbox(sandbox, password, rows):
     from backend.security import verify_password
     from backend.services import ledger
 
-    target = sandbox.resolve(strict=True)
-    _private(target)
-    if not target.is_dir() or not target.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+    target = _private(sandbox)
+    if not target.is_dir():
         raise ValueError("Expected a synthetic sandbox under the system temp directory")
-    fd = os.open(target / LOCK, os.O_RDWR | os.O_NOFOLLOW)
+    fd = os.open(target / LOCK, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
     with os.fdopen(fd, "r+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_nonblocking(lock)
         manifest = target / MANIFEST
         _private(manifest)
-        metadata = json.loads(manifest.read_bytes())
+        metadata = json.loads(manifest.read_text(encoding="utf-8"))
         database = Path(metadata["database"])
         if (
             metadata["project_key"] != "DELIVER"
@@ -191,7 +192,8 @@ def _import_sandbox(sandbox, password, rows):
         ):
             raise ValueError("Manifest is not for the competition sandbox")
         _private(database.parent)
-        if database.is_symlink() or not database.is_file() or database.stat().st_uid != os.getuid():
+        database = require_private_path(database, mode_check=False)
+        if not database.is_file():
             raise ValueError("Invalid sandbox database")
         engine = create_engine(URL.create("sqlite", database=str(database)))
         try:

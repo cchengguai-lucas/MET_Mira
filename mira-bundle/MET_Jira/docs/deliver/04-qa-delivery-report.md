@@ -59,9 +59,13 @@ E2E 全程监听 `console`、`pageerror` 与所有 `>=500` 响应，测试结束
 
 在 PG 16 容器上使用 `postgresql+psycopg://` 驱动，验证预演零写入、确认行锁下结算恰好一次（并发重复确认不产生第二条链记录）。
 
+### 2.4 Windows 本机脚本兼容（4B）
+
+`seed_competition_sandbox.py` / `record_meta_handoff.py` 按 `os.name` 选用 `fcntl.flock` 或 `msvcrt.locking`（锁首字节、非阻塞），`O_NOFOLLOW` 经 `getattr` 降级，`st_uid` / `0o077` 校验仅在 POSIX 执行；Windows 仍校验 tempdir 归属、存在、非 symlink、常规文件/目录。`tests/backend/test_demo_scripts_windows.py` 以替身模拟非 POSIX 分支（3 项），无 `.env` scratch 冒烟 seed 通过，UTF-8 manifest 0600、run 目录 0700。
+
 ## 3. 端到端流程（`web/e2e/competition-delivery-loop.spec.ts`）
 
-固定端口 `PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820`，`webServer` 同时拉起后端与 loopback Mock Relay，并将 `NO_PROXY` 收紧为 `127.0.0.1,localhost`（httpx 会把 `[::1]` 条目当作 URL 模式而报 `Invalid port`）。
+固定端口 `PATH="../.venv/bin:$PATH" METJIRA_E2E_PORT=18820`，`webServer` 同时拉起后端与 loopback Mock Relay，并将 `NO_PROXY` 收紧为 `127.0.0.1,localhost`（httpx 会把 `[::1]` 条目当作 URL 模式而报 `Invalid port`）。Windows PowerShell 等价启动：`$env:METJIRA_E2E_PORT="18820"; $env:MIRA_SANDBOX_PASSWORD="synthetic-pass"; .venv\Scripts\python.exe scripts/demo/seed_competition_sandbox.py --reset --sandbox-dir $env:TEMP\mira-sandbox --mock-url http://127.0.0.1:18821`（先设置 `$env:MIRA_MOCK_JIRA_TOKEN`，脚本不再依赖 bash 或 POSIX 独占 API）。
 
 流程与断言：
 
