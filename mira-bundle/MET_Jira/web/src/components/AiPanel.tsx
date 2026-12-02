@@ -1,19 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { api, streamPost } from '../api'
+import { api, ApiError, streamPost } from '../api'
 import { useApp } from '../context'
 import { t, tServer } from '../i18n'
 import { useInvalidateIssues } from '../queries'
 import type { AgentAction } from '../types'
 import { Markdown } from './Markdown'
+import { ActionReceipt } from './ActionReceipt'
 import { Modal, Spinner } from './ui'
 
 type Entry =
   | { kind: 'user'; text: string }
   | { kind: 'assistant'; text: string }
   | { kind: 'tool'; name: string; args?: Record<string, unknown>; summary?: string; ok?: boolean }
-  | { kind: 'action'; action: AgentAction; error?: string }
+  | { kind: 'action'; action: AgentAction; error?: string; repreview?: boolean }
   | { kind: 'error'; text: string }
 
 /** ``crypto.randomUUID`` needs a secure context (HTTPS/localhost); Mira is often served over HTTP. */
@@ -254,7 +255,28 @@ export function AiPanel({ open }: { open: boolean }) {
       invalidate()
       toast(t('已执行'), 'success')
     } catch (err) {
-      setEntries((list) => list.map((e, i) => (i === index && e.kind === 'action' ? { ...e, action: { ...e.action, status: 'failed' }, error: (err as Error).message } : e)))
+      const apiError = err as ApiError
+      const drifted = apiError.code === 'world_state_drifted'
+      setEntries((list) =>
+        list.map((e, i) =>
+          i === index && e.kind === 'action'
+            ? { ...e, action: { ...e.action, status: 'failed' }, error: apiError.message, repreview: drifted }
+            : e,
+        ),
+      )
+    }
+  }
+
+  const repreview = async (index: number, action: AgentAction) => {
+    try {
+      const res = await api.post<{ action: AgentAction }>(`/api/agent/actions/${action.id}/repreview`)
+      setEntries((list) => list.map((e, i) => (i === index ? { kind: 'action', action: res.action } : e)))
+    } catch (err) {
+      setEntries((list) =>
+        list.map((e, i) =>
+          i === index && e.kind === 'action' ? { ...e, error: (err as Error).message, repreview: true } : e,
+        ),
+      )
     }
   }
 
@@ -337,6 +359,11 @@ export function AiPanel({ open }: { open: boolean }) {
               ) : (
                 <div style={{ marginTop: 4 }}>{tServer(a.summary)}</div>
               )}
+              {!isNav && a.receipt && (
+                <div style={{ marginTop: 8 }}>
+                  <ActionReceipt receipt={a.receipt} />
+                </div>
+              )}
               {!isNav && (
                 <details>
                   <summary className="tiny faint" style={{ cursor: 'pointer' }}>
@@ -361,12 +388,25 @@ export function AiPanel({ open }: { open: boolean }) {
               )}
               {a.status === 'pending' && (
                 <div className="row" style={{ marginTop: 8 }}>
-                  <button className="btn primary sm" onClick={() => decide(i, a, true)}>
+                  <button
+                    className="btn primary sm"
+                    disabled={!isNav && a.receipt?.can_confirm === false}
+                    title={!isNav && a.receipt?.can_confirm === false ? t(a.receipt.gate_verdict.reason) : undefined}
+                    onClick={() => decide(i, a, true)}
+                  >
                     {isNav ? t('去这里') : t('确认执行')}
                   </button>
                   <button className="btn sm" onClick={() => decide(i, a, false)}>
                     {t('取消')}
                   </button>
+                </div>
+              )}
+              {e.repreview && (
+                <div className="row" style={{ marginTop: 8 }}>
+                  <button className="btn sm" onClick={() => repreview(i, a)}>
+                    {t('重新预演')}
+                  </button>
+                  <span className="small faint">{t('世界状态已变化，旧回执不可复用。')}</span>
                 </div>
               )}
             </div>

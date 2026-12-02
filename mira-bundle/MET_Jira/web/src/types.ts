@@ -469,6 +469,30 @@ export interface Notification {
   created_at: string
 }
 
+export interface AgentReceipt {
+  simulated_at: string
+  fingerprint_version: string
+  world_fingerprint: string
+  status: 'ready' | 'blocked'
+  can_confirm: boolean
+  field_diffs: { field: string; label: string; old: unknown; new: unknown }[]
+  gate_verdict: {
+    allowed: boolean
+    code: string
+    reason: string
+    missing_items: string[]
+  }
+  planned_notifications: { recipient: string; channel: string; summary: string }[]
+  schedule_impact: {
+    work_mode: string
+    status: string
+    target_before?: string | null
+    target_after?: string | null
+    slip_days?: number | null
+    impacted_count?: number | null
+  }
+}
+
 export interface AgentAction {
   id: number
   tool: string
@@ -476,6 +500,76 @@ export interface AgentAction {
   summary: string
   status: 'pending' | 'done' | 'rejected' | 'failed'
   result?: Record<string, unknown>
+  receipt?: AgentReceipt | null
+  created_at?: string
+}
+
+export interface DeliveryLoopAction {
+  action: string
+  label: string
+  allowed: boolean
+  reason: { code: string; message: string; fields: string[] } | null
+  href: string | null
+}
+
+export interface DeliveryLoopEvent {
+  source: string
+  id: number
+  at: string
+  kind: string
+  actor_name: string | null
+  code: string | null
+  message: string
+  from_status_id: number | null
+  to_status_id: number | null
+}
+
+export interface DeliveryLoopStage {
+  id: string
+  title: string
+  status: 'done' | 'ready' | 'pending' | 'blocked' | 'not_applicable'
+  applicable: boolean
+  owner_role: string | null
+  owner_name: string | null
+  blockers: string[]
+  evidence: string[]
+  next_action: DeliveryLoopAction | null
+  details: Record<string, unknown>
+}
+
+export interface DeliveryLoop {
+  issue_key: string
+  project_key: string
+  issue_version: number
+  work_mode: ProjectWorkMode
+  current_stage: string | null
+  overall_status: string
+  stages: DeliveryLoopStage[]
+  recent_handoffs: DeliveryLoopEvent[]
+}
+
+export interface DeliveryAdvanceResult {
+  action: string
+  dry_run: boolean
+  issue_version: number
+  outcome: 'preview' | 'noop' | 'applied' | 'partial' | 'blocked'
+  blocked: boolean
+  reasons: { code: string; message: string; fields: string[] }[]
+  from_status_id: number | null
+  target_status_id: number | null
+  resulting_status_id: number | null
+  effects: Record<string, unknown>
+  preview: {
+    relay_status: string | null
+    would_save_snapshot: boolean
+    would_set_software_ready: boolean
+    would_transition: boolean
+    reminder_recipient_count: number
+  } | null
+  receipt: AgentReceipt | null
+  preview_intent: string | null
+  receipt_token: string | null
+  delivery_loop: DeliveryLoop
 }
 
 export type FilterScope = 'private' | 'everyone' | 'project'

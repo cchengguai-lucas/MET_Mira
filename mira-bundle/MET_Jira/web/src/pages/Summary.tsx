@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { ActivityText } from '../components/ActivityText'
@@ -13,6 +13,13 @@ import { timeAgo, typeName } from '../labels'
 import type { Activity, IssueRef, IssueType, Priority, Status, UserBrief } from '../types'
 import { projectWorkMode } from '../types'
 import { useProjectCtx } from './ProjectLayout'
+
+const DeliveryLedgerCard = lazy(() =>
+  import('../components/DeliveryLedgerCard').then((m) => ({ default: m.DeliveryLedgerCard })),
+)
+const DeliveryMetricsCard = lazy(() =>
+  import('../components/DeliveryMetricsCard').then((m) => ({ default: m.DeliveryMetricsCard })),
+)
 
 interface Overview {
   total: number
@@ -111,6 +118,7 @@ export function SummaryPage() {
   const project = useProjectCtx()
   const key = project.project.key
   const delivery = projectWorkMode(project.project) === 'delivery'
+  const isAdmin = project.is_admin
   const { openIssue } = useApp()
   const [cascadeOpen, setCascadeOpen] = useState(false)
   const { data, isLoading } = useQuery({
@@ -178,6 +186,27 @@ export function SummaryPage() {
           icon={<Glyph d="M12 7v5l3 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z" />}
         />
       </div>
+
+      {delivery && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+            gap: 14,
+            marginBottom: 14,
+            alignItems: 'start',
+          }}
+        >
+          <Suspense fallback={<Spinner center />}>
+            <DeliveryMetricsCard projectKey={key} />
+          </Suspense>
+          {isAdmin && (
+            <Suspense fallback={<Spinner center />}>
+              <DeliveryLedgerCard projectKey={key} />
+            </Suspense>
+          )}
+        </div>
+      )}
 
       <div className="summary-grid">
         {delivery && (

@@ -122,9 +122,6 @@ export const common: Record<string, string> = {
   密码: 'Password',
   'MET · 工程协作平台': 'MET · Engineering collaboration',
   每一个需求: 'Every requirement,',
-  '都清晰可追踪。': 'tracked with clarity.',
-  '覆盖需求提出、电气组评估与开发、测试验证的完整闭环；看板、冲刺、表格视图与 AI 助手，与公司组织架构打通。':
-    'A closed loop from request to electrical evaluation, development and test verification — boards, sprints, spreadsheet views and an AI assistant, built on the company org structure.',
   全流程闭环: 'Closed-loop workflow',
   '智能助手': 'AI agent',
   组织架构同步: 'Org sync',

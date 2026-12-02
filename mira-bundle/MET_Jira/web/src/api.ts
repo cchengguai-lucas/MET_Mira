@@ -1,15 +1,24 @@
 import { getLang, tServer } from './i18n'
 
+export interface ApiConflict {
+  field: string
+  summary: string
+  values?: (string | number)[]
+}
+
 export class ApiError extends Error {
   status: number
   code?: string
   /** Field keys that must be filled (e.g. gate failures). */
   fields?: string[]
-  constructor(status: number, message: string, code?: string, fields?: string[]) {
+  /** Mutually exclusive interface descriptions rejected by the scheme gate. */
+  conflicts?: ApiConflict[]
+  constructor(status: number, message: string, code?: string, fields?: string[], conflicts?: ApiConflict[]) {
     super(message)
     this.status = status
     this.code = code
     this.fields = fields
+    this.conflicts = conflicts
   }
 }
 
@@ -17,12 +26,14 @@ async function parseError(response: Response): Promise<ApiError> {
   let message = `${response.status} ${response.statusText}`
   let code: string | undefined
   let fields: string[] | undefined
+  let conflicts: ApiConflict[] | undefined
   try {
     const body = await response.json()
     if (typeof body.code === 'string') code = body.code
     if (Array.isArray(body.fields)) {
       fields = body.fields.filter((f: unknown): f is string => typeof f === 'string')
     }
+    if (Array.isArray(body.conflicts)) conflicts = body.conflicts as ApiConflict[]
     if (typeof body.detail === 'string') message = body.detail
     else if (Array.isArray(body.detail)) {
       message = body.detail.map((d: { msg?: string; loc?: string[] }) => `${d.loc?.slice(-1)[0] ?? ''} ${d.msg ?? ''}`).join('; ')
@@ -34,7 +45,7 @@ async function parseError(response: Response): Promise<ApiError> {
   if (response.status === 409 && code === 'stale_write') {
     window.dispatchEvent(new CustomEvent('metjira:stale-write'))
   }
-  return new ApiError(response.status, tServer(message), code, fields)
+  return new ApiError(response.status, tServer(message), code, fields, conflicts)
 }
 
 /** Lets the backend answer AI requests in the UI language. */

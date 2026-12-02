@@ -330,7 +330,6 @@ export const admin: Record<string, string> = {
   请填写用户名: 'Enter a username',
   请填写显示名: 'Enter a display name',
   请填写密码: 'Enter a password',
-  '密码至少 6 位': 'Password must be at least 6 characters',
   请填写模板名称: 'Enter a template name',
   '请填写模板 Key': 'Enter a template key',
   '必选。模板决定表单分区、字段和工作流。':

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, lazy, Suspense, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, ApiError, streamPost } from '../api'
 import { useApp } from '../context'
@@ -9,7 +9,8 @@ import { useProjectLiveSync } from '../liveSync'
 import { queryKeys, useInvalidateIssues, useIssue, usePatchIssue, useProject } from '../queries'
 import { copyText } from '../share'
 import { checkboxTarget, lastSubtaskMessage, withSubtaskClose } from '../subtasks'
-import type { Activity, Comment, Issue, IssueDetail, IssueRef, ProjectDetail, Section, Status, UserBrief } from '../types'
+import type { Activity, Comment, DeliveryLoop, Issue, IssueDetail, IssueRef, ProjectDetail, Section, Status, UserBrief } from '../types'
+import { projectWorkMode } from '../types'
 import { Markdown } from './Markdown'
 import { insertMention, MentionChips, MentionTextarea, type MentionPerson } from './MentionInput'
 import { WorkflowFlow } from './WorkflowFlow'
@@ -25,8 +26,12 @@ import { PersonHover } from './PersonHover'
 import { ActivityText, linkLabel } from './ActivityText'
 import { DateField } from './DateField'
 import { Avatar, ConfirmButton, Dropdown, FieldIcon, Fold, Select, InfoTip, Lightbox, PriorityIcon, Spinner, StatusPill, Tabs, TypeIcon, UserChip, useDialogFocus, useEscape } from './ui'
-import { SchemeSign } from './SchemeSign'
+import { SchemeConflictNotice, SchemeReviewNotice, SchemeSign, type SchemeConflict, type SchemeReview } from './SchemeSign'
 import { leaveAnimation } from './leave'
+
+const DeliveryLoopPanel = lazy(() =>
+  import('./DeliveryLoopPanel').then((m) => ({ default: m.DeliveryLoopPanel })),
+)
 
 /** Overlay for `?issue=` — centered modal by default, or left/right drawer from preference. */
 export function IssueOverlay({ issueKey }: { issueKey: string }) {
@@ -364,10 +369,20 @@ function SchemeCard({
   const patch = usePatchIssue(issue.key)
   const [askUnlock, setAskUnlock] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [conflicts, setConflicts] = useState<SchemeConflict[]>([])
   const inWindow = issue.status.name === '方案讨论'
   const submitted = schemeSubmitted(issue)
   const done = issue.scheme_locked && schemeVotesDone(issue)
   const resubmit = submitted && !issue.scheme_locked
+  const loop = useQuery({
+    queryKey: ['delivery-loop', issue.key],
+    queryFn: () => api.get<DeliveryLoop>(`/api/issues/${issue.key}/delivery-loop`),
+    enabled: inWindow || submitted,
+  })
+  const review =
+    (loop.data?.stages.find((stage) => stage.id === 'stage_2_scheme')?.details as
+      | { review?: SchemeReview | null }
+      | undefined)?.review ?? null
   const noteEditable = inWindow && !issue.scheme_locked && (
     project.is_admin || user.is_admin || project.my_roles.includes('electrical')
     || issue.software_owner?.id === user.id || issue.assignee?.id === user.id
@@ -377,8 +392,15 @@ function SchemeCard({
   const run = (changes: Record<string, unknown>) => {
     setBusy(true)
     patch.mutate(changes, {
-      onSuccess: () => setAskUnlock(false),
-      onError: (err) => toast((err as Error).message, 'error'),
+      onSuccess: () => {
+        setAskUnlock(false)
+        setConflicts([])
+      },
+      onError: (err) => {
+        const apiError = err as ApiError
+        setConflicts(apiError.code === 'scheme_conflict' ? apiError.conflicts ?? [] : [])
+        toast(apiError.message, 'error')
+      },
       onSettled: () => setBusy(false),
     })
   }
@@ -412,8 +434,8 @@ function SchemeCard({
         <button
           className="btn primary sm"
           type="button"
-          disabled={busy || !canSubmitScheme(project, user, issue)}
-          title={submitBlock ? t(submitBlock) : undefined}
+          disabled={busy || !canSubmitScheme(project, user, issue) || conflicts.length > 0}
+          title={conflicts.length > 0 ? t('请先修正方案说明中的接口冲突') : submitBlock ? t(submitBlock) : undefined}
           onClick={() => run({ scheme_action: 'submit' })}
         >
           {busy ? (resubmit ? t('正在分析变更…') : t('正在发起…')) : t('发起方案确认')}
@@ -458,6 +480,8 @@ function SchemeCard({
           placeholder={t('方案要点、步骤和验收标准；可直接粘贴或拖入截图')}
         />
       </GateField>
+      <SchemeConflictNotice conflicts={conflicts} />
+      <SchemeReviewNotice review={review} />
       <p className="scheme-hint" style={{ gridColumn: '1 / -1', margin: 0, color: 'var(--text-3)', fontSize: 12 }}>{hint}</p>
       <GateField fieldKey="electrical_scheme_ok" label={t('电气确认')} miss={gateMisses(highlightFields, 'electrical_scheme_ok')}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -1041,6 +1065,14 @@ function IssueBody({ issue, project }: { issue: IssueDetail; project?: ProjectDe
                 </button>
               </div>
               {summary ? <Markdown text={summary} onIssueClick={openIssue} /> : <Spinner />}
+            </div>
+          )}
+
+          {project && projectWorkMode(project.project) === 'delivery' && (
+            <div style={{ marginBottom: 14 }}>
+              <Suspense fallback={<div className="card card-pad"><Spinner center /></div>}>
+                <DeliveryLoopPanel issueKey={issue.key} />
+              </Suspense>
             </div>
           )}
 

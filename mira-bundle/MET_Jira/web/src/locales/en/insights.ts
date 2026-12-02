@@ -8,9 +8,6 @@ export const insights: Record<string, string> = {
 
   // Home
   '欢迎使用 Mira': 'Welcome to Mira',
-  '总结一下我当前负责的工作，按优先级列出需要尽快处理的事项': 'Summarize my current work and list what needs attention first, by priority',
-  'AI 帮我梳理今日工作': 'Plan my day with AI',
-  '＋ 创建问题': '+ Create issue',
   我负责的未完成: 'My open issues',
   '我报告的未完成': 'Reported by me, open',
   等待我测试: 'Waiting for my test',
@@ -28,8 +25,6 @@ export const insights: Record<string, string> = {
   清除状态: 'Clear status',
   清除优先级: 'Clear priority',
   没有更多了: "You're all caught up",
-  '没有逾期的工作 👍': 'Nothing overdue 👍',
-  '这里空空如也 🎉': 'All clear here 🎉',
   没有逾期的工作: 'Nothing overdue',
   这里空空如也: 'All clear here',
   '{n} 进行中': '{n} open',
@@ -62,7 +57,6 @@ export const insights: Record<string, string> = {
   '{sprint} · 共 {count} 个问题 / {points} 点': '{sprint} · {count} issues / {points} points',
   理想: 'Ideal',
   剩余: 'Remaining',
-  'AI 不可用': 'AI is unavailable',
   周报: 'Weekly',
   日报: 'Daily',
   全项目: 'Entire project',
@@ -71,7 +65,6 @@ export const insights: Record<string, string> = {
     'Only issues whose assignee, reporter or tester belongs to this department (including sub-teams) are counted',
   '{count} 个相关问题，{open} 个未完成': '{count} related issues, {open} open',
   '按部门筛选：负责人、报告人或测试人属于该部门（含下级）': 'Filter by department: assignee, reporter or tester in the department (incl. sub-teams)',
-  '生成中…': 'Generating…',
   生成报告: 'Generate report',
   'AI 将汇总本周新建、完成、状态流转与测试情况，生成可直接发送的报告。':
     "AI summarizes this week's new and completed issues, status changes and testing into a report that's ready to send.",
@@ -133,7 +126,6 @@ export const insights: Record<string, string> = {
   去这里: 'Go',
   'MET AI 助手': 'MET AI assistant',
   原生工具调用: 'Native tool calling',
-  'JSON 工具协议': 'JSON tool protocol',
   '不可用：{error}': 'Unavailable: {error}',
   未启用: 'Not enabled',
   '连接中…': 'Connecting…',
@@ -391,25 +383,11 @@ export const insights: Record<string, string> = {
 
   // Portfolio / cascade / completion curve
   请稍后重试: 'Please try again later',
-  '项目管理视角 · 组合风险与进度链': 'Project lead view · portfolio risk and schedule chains',
-  '我负责的项目 · 进度与风险': 'Projects I lead · progress and risk',
-  '每个项目是一个可完结的目标': 'Each project is one finishable goal',
-  '总结我所负责项目的风险、逾期与阻塞，给出本周优先动作':
-    'Summarize risks, overdue and blocked work across my projects, and suggest priorities for this week',
-  '以可完结目标的视角，总结我负责项目还差什么、卡在哪里、建议怎么追':
-    'From a finishable-goal view, summarize what is left, what is stuck, and how to catch up on projects I lead',
-  'AI 梳理项目风险': 'Review project risks with AI',
-  'AI 梳理目标缺口': 'Review goal gaps with AI',
   所辖项目: 'Projects I lead',
   目标日滑移: 'Due-date slips',
-  'SLA 告警': 'SLA warning',
   项目组合: 'Portfolio',
   没有可管理的项目: 'No projects to manage',
   你还不是任何项目的负责人: 'You are not the lead of any project yet',
-  '成为项目负责人后，这里会显示该项目的风险与进度':
-    'Once you are a project lead, risk and progress for that project will show up here',
-  '成为项目负责人后，这里会以「目标—进度—阻碍」呈现该项目':
-    'Once you are a project lead, this page shows that project as goal → progress → blockers',
   切换负责的项目: 'Switch among projects you lead',
   项目负责人: 'Project lead',
   全部项目: 'All projects',

@@ -20,7 +20,6 @@ export const projectSettings: Record<string, string> = {
   封面已更新: 'Cover updated',
   封面已移除: 'Cover removed',
   '封面图片不能超过 8 MB': 'Cover images must be 8 MB or smaller',
-  '上传中…': 'Uploading…',
   未知的默认封面: 'Unknown default cover',
   默认封面文件缺失: 'Default cover file is missing',
   默认封面不存在: 'Default cover not found',
@@ -147,7 +146,6 @@ export const projectSettings: Record<string, string> = {
   名称: 'Name',
   颜色: 'Color',
   '：': ': ',
-  '、': ', ',
 
   // General
   '负责人（自动成为项目管理员）': 'Lead (automatically becomes a project admin)',
@@ -358,7 +356,6 @@ export const projectSettings: Record<string, string> = {
   停用机台: 'Deactivate machine',
   启用机台: 'Activate machine',
   '删除机台 {name}？': 'Delete machine {name}?',
-  '+ 机台': '+ Machine',
   还没有机台组: 'No machine groups yet',
   '新机台组名称，如 CMB-4': 'New machine group name, e.g. CMB-4',
   添加机台组: 'Add machine group',

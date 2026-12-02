@@ -1,0 +1,282 @@
+import '../deliveryLocales'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api, ApiError } from '../api'
+import { useApp } from '../context'
+import { t, tServer } from '../i18n'
+import { fmtDateTime } from '../labels'
+import type {
+  DeliveryAdvanceResult,
+  DeliveryLoop,
+  DeliveryLoopAction,
+  DeliveryLoopStage,
+} from '../types'
+import { ActionReceipt } from './ActionReceipt'
+
+const STATUS_LABELS: Record<DeliveryLoopStage['status'], string> = {
+  done: '已完成',
+  ready: '可推进',
+  pending: '待前序',
+  blocked: '受阻',
+  not_applicable: '不适用',
+}
+
+const STATUS_TONES: Record<DeliveryLoopStage['status'], string> = {
+  done: 'success',
+  ready: 'accent',
+  pending: '',
+  blocked: 'danger',
+  not_applicable: '',
+}
+
+export function advanceBody(
+  action: Pick<DeliveryLoopAction, 'action'>,
+  token: string | null,
+  version: number,
+) {
+  return token
+    ? {
+        action: action.action,
+        dry_run: false,
+        expected_version: version,
+        receipt_token: token,
+      }
+    : { action: action.action, dry_run: true }
+}
+
+function Stage({ stage, index, current }: { stage: DeliveryLoopStage; index: number; current: boolean }) {
+  return (
+    <div
+      className={`delivery-stage${current ? ' current' : ''}`}
+      style={stage.status === 'not_applicable' ? { opacity: 0.68 } : undefined}
+      data-testid={`delivery-stage-${stage.id}`}
+    >
+      <div className="delivery-stage-head">
+        <span className="delivery-stage-index">{index + 1}</span>
+        <b>{tServer(stage.title)}</b>
+        <span className={`badge ${STATUS_TONES[stage.status]}`}>{t(STATUS_LABELS[stage.status])}</span>
+      </div>
+      {(stage.owner_role || stage.owner_name) && (
+        <div className="tiny faint">
+          {t('责任方：{owner}', {
+            owner: [stage.owner_role && tServer(stage.owner_role), stage.owner_name].filter(Boolean).join(' · '),
+          })}
+        </div>
+      )}
+      {stage.evidence.length > 0 && (
+        <ul className="delivery-stage-evidence">
+          {stage.evidence.map((item) => (
+            <li key={item}>{tServer(item)}</li>
+          ))}
+        </ul>
+      )}
+      {stage.status === 'not_applicable' && <div className="tiny faint">{t('此阶段不适用于当前项目模式。')}</div>}
+    </div>
+  )
+}
+
+export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
+  const { toast, currentProject } = useApp()
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: ['delivery-loop', issueKey],
+    queryFn: () => api.get<DeliveryLoop>(`/api/issues/${issueKey}/delivery-loop`),
+  })
+  const [preview, setPreview] = useState<DeliveryAdvanceResult | null>(null)
+  const [pendingAction, setPendingAction] = useState<DeliveryLoopAction | null>(null)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const data = query.data
+
+  const runPreview = async (next: DeliveryLoopAction) => {
+    setBusy(next.action)
+    setError('')
+    setNotice('')
+    try {
+      const result = await api.post<DeliveryAdvanceResult>(
+        `/api/issues/${issueKey}/delivery-loop/advance`,
+        advanceBody(next, null, data?.issue_version ?? 0),
+      )
+      setPendingAction(next)
+      setPreview(result)
+    } catch (caught) {
+      setError((caught as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const confirm = async () => {
+    if (!preview?.receipt_token || !pendingAction) return
+    setBusy('confirm')
+    setError('')
+    try {
+      const result = await api.post<DeliveryAdvanceResult>(
+        `/api/issues/${issueKey}/delivery-loop/advance`,
+        advanceBody(pendingAction, preview.receipt_token, preview.issue_version),
+      )
+      const syncOnly = result.preview_intent === 'sync_only'
+      const message =
+        result.outcome === 'applied'
+          ? syncOnly
+            ? t('仅同步软件快照，未转测')
+            : t('交接已执行，证据链已记录。')
+          : result.outcome === 'noop'
+            ? t('未发生改变')
+            : t('交接部分执行，请查看阶段状态。')
+      setNotice(message)
+      toast(message, result.outcome === 'applied' || result.outcome === 'partial' ? 'success' : 'info')
+      setPreview(null)
+      setPendingAction(null)
+      await queryClient.invalidateQueries({ queryKey: ['delivery-loop', issueKey] })
+      await queryClient.invalidateQueries({ queryKey: ['issue', issueKey] })
+      await queryClient.invalidateQueries({ queryKey: ['comments', issueKey] })
+      await queryClient.invalidateQueries({ queryKey: ['activity', issueKey] })
+      if (currentProject) {
+        await queryClient.invalidateQueries({ queryKey: ['delivery-metrics', currentProject] })
+        await queryClient.invalidateQueries({ queryKey: ['delivery-ledger', currentProject] })
+      }
+    } catch (caught) {
+      const apiError = caught as ApiError
+      if (apiError.code === 'world_state_drifted' || apiError.code === 'STALE_WRITE') {
+        setPreview(null)
+        setPendingAction(null)
+      }
+      if (apiError.status === 403) toast(t('没有权限执行该操作'), 'error')
+      setError(tServer(apiError.message))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  if (query.isLoading) return <div className="card card-pad col">{t('加载交付闭环…')}</div>
+  if (!data) return <div className="card card-pad col">{(query.error as Error)?.message}</div>
+
+  return (
+    <div className="card card-pad col" data-testid="delivery-loop">
+      <div className="row wrap" style={{ alignItems: 'flex-start', gap: 10 }}>
+        <div>
+          <h3 style={{ margin: 0, fontSize: 15 }}>{t('交付闭环')}</h3>
+          <div className="small faint">
+            {t('四阶段推进 · 每次推进先预演副作用并绑定世界指纹')}
+          </div>
+        </div>
+        <span className="pill" style={{ marginLeft: 'auto' }}>
+          {t('当前阶段：{stage}', {
+            stage: data.current_stage
+              ? tServer(data.stages.find((row) => row.id === data.current_stage)?.title ?? '已完成')
+              : t('已完成'),
+          })}
+        </span>
+      </div>
+
+      <div className="delivery-stages">
+        {data.stages.map((stage, index) => (
+          <Stage key={stage.id} stage={stage} index={index} current={stage.id === data.current_stage} />
+        ))}
+      </div>
+
+      {data.stages
+        .filter((stage) => stage.next_action)
+        .map((stage) => {
+          const next = stage.next_action!
+          return (
+            <div className="row wrap" key={stage.id}>
+              {next.href ? (
+                <Link className="btn sm" to={next.href}>
+                  {tServer(next.label)}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  disabled={!next.allowed || busy !== ''}
+                  title={next.reason ? tServer(next.reason.message) : undefined}
+                  onClick={() => runPreview(next)}
+                  data-testid={`delivery-advance-${stage.id}`}
+                >
+                  {busy === next.action ? t('预演中…') : tServer(next.label)}
+                </button>
+              )}
+              {next.reason && !next.allowed && (
+                <span className="small faint">{tServer(next.reason.message)}</span>
+              )}
+            </div>
+          )
+        })}
+
+      {error && (
+        <div className="callout danger" role="alert">
+          {error}
+          <span className="small faint">{t('世界状态变化后必须重新预演，不能复用旧回执。')}</span>
+        </div>
+      )}
+      {notice && (
+        <div className="callout success" role="status">
+          {notice}
+        </div>
+      )}
+
+      {preview && (
+        <div className="col" data-testid="delivery-preview">
+          {preview.receipt && <ActionReceipt receipt={preview.receipt} />}
+          {preview.reasons.length > 0 && (
+            <div className="small faint">
+              {preview.reasons.map((row) => tServer(row.message)).join('；')}
+            </div>
+          )}
+          <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn sm ghost" onClick={() => setPreview(null)}>
+              {t('取消预演')}
+            </button>
+            <button
+              type="button"
+              className="btn sm primary"
+              disabled={
+                busy !== '' ||
+                !preview.receipt_token ||
+                preview.receipt?.can_confirm === false ||
+                preview.outcome === 'noop'
+              }
+              title={preview.receipt ? tServer(preview.receipt.gate_verdict.reason) : undefined}
+              onClick={confirm}
+              data-testid="delivery-confirm"
+            >
+              {busy === 'confirm' ? t('执行中…') : t('确认推进')}
+            </button>
+          </div>
+          {preview.receipt?.can_confirm === false && (
+            <div className="small danger-text">{tServer(preview.receipt.gate_verdict.reason)}</div>
+          )}
+        </div>
+      )}
+
+      <div style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+        <h4 style={{ margin: '0 0 6px', fontSize: 13 }}>{t('最近交接记录')}</h4>
+        {data.recent_handoffs.length === 0 && <div className="small faint">{t('暂无交接记录')}</div>}
+        <div className="col" style={{ gap: 6 }}>
+          {data.recent_handoffs.map((event) => (
+            <div className="row" key={`${event.source}-${event.id}`} style={{ alignItems: 'flex-start' }}>
+              <span
+                aria-hidden="true"
+                style={{ flex: 'none', width: 7, height: 7, marginTop: 6, borderRadius: '50%', background: 'var(--accent)' }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div className="small">
+                  <b>{tServer(event.message)}</b>
+                  {event.code && <code className="tiny faint" style={{ marginLeft: 6 }}>{event.code}</code>}
+                </div>
+                <div className="tiny faint">
+                  {[event.actor_name, fmtDateTime(event.at)].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
