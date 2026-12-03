@@ -143,7 +143,7 @@ def _seed(client, mock, password):
         body = {
             "project": project,
             "type": "requirement" if jira else "task",
-            "title": f"[合成 Case {case}] {title}",
+            "title": title,
             "description": "本地合成交付演示，不含企业数据。",
             "planned_start_date": day(0),
             "due_date": day(due),
@@ -191,11 +191,11 @@ def _seed(client, mock, password):
                     client, "POST", "/api/auth/login", {"username": "admin", "password": password}
                 )
 
-    case1 = create(1, "方案缺软件签核", 7, "SWJIRA-2099")
+    case1 = create(1, "[脱敏示例] 晶圆传输机械手定位接口方案（待软件签核）", 7, "SWJIRA-2099")
     signed(case1, final_vote=False)
-    case2 = create(2, "方案变更前已签核", 10, "SWJIRA-2100")
+    case2 = create(2, "[脱敏示例] 工艺腔室 PLC/上位机通信协议变更（已签待复议）", 10, "SWJIRA-2100")
     signed(case2, final_vote=True)
-    case3 = create(3, "软件联调交接", 4, "SWJIRA-2048")
+    case3 = create(3, "[脱敏示例] 运动控制卡与主控软件上机联调转测", 4, "SWJIRA-2048")
     signed(case3, final_vote=True)
     patch(case3, status_id=statuses["研发中"])
     mock_row = next(
@@ -218,8 +218,8 @@ def _seed(client, mock, password):
     regenerated = _mock_reset(mock)
     _request(client, "POST", f"/api/issues/{case3}/software-jira/refresh")
     patch(case3, software_ready=False)
-    case4 = create(4, "起草分诊与排期依赖", 6)
-    case5 = create(5, "返工与排期影响", 9)
+    case4 = create(4, "[脱敏示例] 光源驱动模块需求起草与上游软件排期依赖", 6)
+    case5 = create(5, "[脱敏示例] 真空阀联锁测试未通过返工与交期影响", 9)
     for before, after in ((case3, case4), (case4, case5)):
         _request(
             client,
