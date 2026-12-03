@@ -21,6 +21,7 @@ from backend.models import (
     Watcher,
 )
 from backend.services import agent_tools, alerts, live, schedule_cascade, search
+from backend.services.agent import TOOL_ROUTES, classify_intent
 from backend.services.canonical import cjson
 from backend.services.software_jira import WAIT_KEY
 
@@ -375,6 +376,15 @@ def test_simulation_dispatch_is_read_only_and_does_not_fall_back_on_invalid_proj
     )
     assert admin.get("/api/agent/actions").json()["actions"] == []
     assert _counts() == before
+
+
+def test_simulate_schedule_is_routed_and_declared_for_pm_risk():
+    assert classify_intent("模拟如果 SWJIRA-2048 延期 5 天对 DELIVER 交期的影响") == "pm_risk"
+    names = {
+        tool["function"]["name"]
+        for tool in agent_tools.openai_tools(TOOL_ROUTES["pm_risk"])
+    }
+    assert "simulate_schedule" in names
 
 
 def test_parallel_confirmations_apply_once(admin):

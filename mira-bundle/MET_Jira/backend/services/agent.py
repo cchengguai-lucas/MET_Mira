@@ -63,6 +63,7 @@ HELP_CUES = (
 PM_CUES = (
     "风险", "延期", "延误", "delay", "sequence", "顺序", "基线", "forecast",
     "预测", "目标日", "关键路径", "gate", "milestone", "全局",
+    "模拟", "推演", "假设", "what-if", "交期", "顺延",
 )
 WRITE_CUES = (
     "创建", "新建", "建一个", "添加", "修改", "更新", "推进", "指派", "流转",
@@ -80,6 +81,7 @@ TOOL_ROUTES: dict[str, set[str]] = {
         "portfolio_overview",
         "project_risk_snapshot",
         "schedule_analysis",
+        "simulate_schedule",
         "get_issue",
         "get_issues",
         "project_meta",

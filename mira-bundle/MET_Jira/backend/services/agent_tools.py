@@ -734,8 +734,10 @@ def t_simulate_schedule(ctx: AgentContext, **args: Any) -> dict[str, Any]:
     key = args.pop("project", ctx.project_key)
     if not isinstance(key, str) or not key.isascii() or not PROJECT_KEY.fullmatch(key.upper()):
         raise IssueError("必须明确指定有效的项目 Key", 422, "INVALID_REQUEST")
+    optional = ("issue_key", "software_jira_key", "shift_days", "new_due_date")
+    cleaned = {name: value for name, value in args.items() if name not in optional or value is not None}
     try:
-        body = SimulationInput.model_validate(args)
+        body = SimulationInput.model_validate(cleaned)
     except ValidationError:
         raise IssueError("无效的排期模拟参数", 422, "INVALID_REQUEST") from None
     try:
@@ -980,6 +982,25 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "description": "读取项目完整基线/当前/预测顺序分析、约束前置和置信度",
         "parameters": {"type": "object", "properties": {
             "project": {"type": "string"},
+        }},
+    },
+    {
+        "name": "simulate_schedule",
+        "description": "只读反事实排期推演（What-if 模拟，不修改任何真实数据）：测算单个 Mira "
+        "问题（issue_key，如 DELIVER-3）或关联软件 Jira 单号（software_jira_key，如 "
+        "SWJIRA-2048）顺延/提前若干天（shift_days）或改到新截止日（new_due_date）后，"
+        "对项目预测交期、目标影响天数和下游阻塞链的影响。issue_key 与 software_jira_key "
+        "二选一，shift_days 与 new_due_date 二选一，未使用的字段不要传。",
+        "parameters": {"type": "object", "properties": {
+            "project": {"type": "string", "description": "当前项目 Key，可省略"},
+            "issue_key": {"type": "string", "description": "Mira 问题 Key，如 DELIVER-3"},
+            "software_jira_key": {
+                "type": "string", "description": "关联软件 Jira 单号，如 SWJIRA-2048",
+            },
+            "shift_days": {"type": "integer", "description": "顺延/提前天数，正数为顺延"},
+            "new_due_date": {
+                "type": "string", "description": "新的截止日期，格式 YYYY-MM-DD",
+            },
         }},
     },
     {
