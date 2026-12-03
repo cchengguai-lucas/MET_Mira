@@ -74,6 +74,7 @@ function renderLoop(data = loop()) {
 }
 
 const focus = () => screen.getByRole('region', { name: '阶段详情' })
+const todo = () => screen.getByRole('region', { name: '当前阶段待办' })
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -123,8 +124,8 @@ describe('signer reminder follow-up', () => {
     expect(waiting).not.toHaveClass('danger')
     expect(screen.queryByTestId('action-receipt')).not.toBeInTheDocument()
     expect(screen.queryByTestId('delivery-confirm')).not.toBeInTheDocument()
-    expect(within(focus()).getByRole('button', { name: '前往方案确认' })).toBeEnabled()
-    expect(focus()).toHaveTextContent('提醒会发送通知，不会代替签核或推进状态。')
+    expect(within(todo()).getByRole('button', { name: '前往方案确认' })).toBeEnabled()
+    expect(todo()).toHaveTextContent('提醒会发送通知，不会代替签核或推进状态。')
   })
 
   it('does not claim reminders were sent until a confirmable preview is applied', async () => {
@@ -138,7 +139,7 @@ describe('signer reminder follow-up', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认发送提醒' }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已提醒缺签人员，等待签核。'))
     expect(screen.queryByTestId('delivery-preview')).not.toBeInTheDocument()
-    expect(within(focus()).getByRole('button', { name: '前往方案确认' })).toBeEnabled()
+    expect(within(todo()).getByRole('button', { name: '前往方案确认' })).toBeEnabled()
   })
 
   it.each(['NO_ELIGIBLE_SIGNERS', 'ALREADY_COMPLETE'])('preserves the real receipt for %s', async (code) => {
@@ -183,8 +184,8 @@ describe('signer reminder follow-up', () => {
     data.current_stage = 'stage_2_scheme'
     data.stages[1] = stage('stage_2_scheme', '方案会签', 'ready', ['三方已签核'], action('advance_status'))
     renderLoop(data)
-    expect(focus()).toHaveTextContent('会签与必填项已齐备，可预检并推进至研发中。')
-    expect(within(focus()).getByTestId('delivery-advance-stage_2_scheme')).toBeEnabled()
+    expect(todo()).toHaveTextContent('会签与必填项已齐备，可预检并推进至研发中。')
+    expect(within(todo()).getByTestId('delivery-advance-stage_2_scheme')).toBeEnabled()
     expect(screen.queryByRole('button', { name: '前往方案确认' })).not.toBeInTheDocument()
   })
 
@@ -198,6 +199,60 @@ describe('signer reminder follow-up', () => {
   })
 })
 
+describe('current stage todo', () => {
+  it('keeps actions in a separate region between the stage cards and details', () => {
+    renderLoop()
+    const cards = screen.getByTestId('delivery-stage-baseline').parentElement!
+    expect(cards.nextElementSibling).toBe(todo())
+    expect(todo().nextElementSibling).toBe(focus())
+    expect(within(todo()).getByText('方案会签')).toBeVisible()
+    expect(within(todo()).getByTestId('delivery-advance-scheme')).toBeEnabled()
+    expect(within(focus()).queryByRole('button')).not.toBeInTheDocument()
+    expect(focus()).not.toHaveTextContent('下一步：')
+  })
+
+  it('keeps action order and signer guidance independent of the selected details', () => {
+    const data = loop()
+    data.stages[2].next_action = action('sync_software_and_handoff')
+    renderLoop(data)
+    const actions = () => within(todo()).getAllByTestId(/^delivery-advance-/).map((button) => button.dataset.testid)
+    expect(actions()).toEqual(['delivery-advance-scheme', 'delivery-advance-handoff'])
+    fireEvent.click(screen.getByTestId('delivery-stage-handoff'))
+    expect(actions()).toEqual(['delivery-advance-scheme', 'delivery-advance-handoff'])
+    expect(within(todo()).getByRole('button', { name: '前往方案确认' })).toBeEnabled()
+    expect(todo()).toHaveTextContent('等待签核')
+    expect(within(focus()).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('preserves a sent reminder when browsing other stage details', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue(reminderResult('REMINDER_DEDUPED'))
+    renderLoop()
+    fireEvent.click(screen.getByTestId('delivery-advance-scheme'))
+    await screen.findByRole('status')
+    fireEvent.click(screen.getByTestId('delivery-stage-handoff'))
+    expect(within(todo()).getByRole('status')).toHaveTextContent('已提醒缺签人员，等待签核。')
+  })
+
+  it('preserves disabled action permissions and their explanation', () => {
+    const data = loop()
+    data.stages[1].next_action = {
+      ...action('remind_missing_signers'), allowed: false,
+      reason: { code: 'COMMENT_FORBIDDEN', message: '没有权限评论此问题', fields: [] },
+    }
+    renderLoop(data)
+    expect(within(todo()).getByTestId('delivery-advance-scheme')).toBeDisabled()
+    expect(todo()).toHaveTextContent('没有权限评论此问题')
+  })
+
+  it('shows an empty todo without inventing an action', () => {
+    const data = loop()
+    data.stages[1].next_action = null
+    renderLoop(data)
+    expect(todo()).toHaveTextContent('暂无可执行操作')
+    expect(within(todo()).queryByRole('button')).not.toBeInTheDocument()
+  })
+})
+
 describe('delivery stage focus', () => {
   it('selects the current stage and shows every evidence point before the owner', () => {
     renderLoop()
@@ -205,7 +260,7 @@ describe('delivery stage focus', () => {
     expect(within(focus()).getByText('缺少软件签核')).toBeVisible()
     expect(within(focus()).getByText('请核对接口约定')).toBeVisible()
     expect(focus().textContent!.indexOf('请核对接口约定')).toBeLessThan(focus().textContent!.indexOf('合成软件负责人'))
-    expect(within(focus()).getByTestId('delivery-advance-scheme')).toBeEnabled()
+    expect(within(todo()).getByTestId('delivery-advance-scheme')).toBeEnabled()
     expect(screen.queryByTestId('delivery-preview')).not.toBeInTheDocument()
   })
 
@@ -216,7 +271,7 @@ describe('delivery stage focus', () => {
     expect(screen.getByTestId('delivery-stage-scheme')).toHaveAttribute('aria-pressed', 'false')
     expect(within(focus()).getByText('软件尚未完成上机联调')).toBeVisible()
     expect(within(focus()).queryByText('缺少软件签核')).not.toBeInTheDocument()
-    expect(within(focus()).getByTestId('delivery-advance-scheme')).toBeEnabled()
+    expect(within(todo()).getByTestId('delivery-advance-scheme')).toBeEnabled()
   })
 
   it.each([

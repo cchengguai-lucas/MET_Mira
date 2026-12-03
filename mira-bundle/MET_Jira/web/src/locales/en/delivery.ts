@@ -56,6 +56,8 @@ export const delivery: Record<string, string> = {
   '四阶段推进 · 每次推进先预演副作用并绑定世界指纹': 'Four-stage flow · every advance previews side effects and binds the world fingerprint',
   '当前阶段：{stage}': 'Current stage: {stage}',
   当前阶段: 'Current stage',
+  当前阶段待办: 'Current stage actions',
+  暂无可执行操作: 'No actions available',
   阶段详情: 'Stage details',
   等待签核: 'Waiting for sign-off',
   '已提醒缺签人员，等待签核。': 'Missing signers have been reminded; waiting for sign-off.',

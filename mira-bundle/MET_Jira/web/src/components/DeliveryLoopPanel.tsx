@@ -184,16 +184,7 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
 
   const owner = [selected.owner_role && tServer(selected.owner_role), selected.owner_name]
     .filter(Boolean).join(' · ')
-  const waitingForSigners = selected.next_action?.action === 'remind_missing_signers'
-  const reminded = waitingForSigners && reminderSent?.issueKey === issueKey &&
-    reminderSent.stageId === selected.id && reminderSent.version === data.issue_version
-  const schemeReady = selected.id === 'stage_2_scheme' && selected.status === 'ready' &&
-    selected.next_action?.action === 'advance_status' && selected.next_action.allowed
   const actions = data.stages.filter((stage) => stage.next_action && !stage.next_action.href)
-  const orderedActions = [
-    ...actions.filter((stage) => stage.id === selected.id),
-    ...actions.filter((stage) => stage.id !== selected.id),
-  ]
   const latest = data.recent_handoffs[0]
   const latestSummary = latest
     ? [tServer(latest.message), latest.actor_name, fmtDateTime(latest.at)].filter(Boolean).join(' · ')
@@ -202,7 +193,6 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
     setSelection({ issueKey, currentStage: data.current_stage, id })
     setIssuedPreview(null)
     setPendingAction(null)
-    setReminderSent(null)
   }
 
   return (
@@ -270,78 +260,89 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
         ))}
       </div>
 
+      <div className="callout col" role="region" aria-label={t('当前阶段待办')} data-testid="delivery-todo">
+        <b>{t('当前阶段待办')}</b>
+        {actions.length === 0 && <span className="small faint">{t('暂无可执行操作')}</span>}
+        {actions.map((stage) => {
+          const next = stage.next_action!
+          const waitingForSigners = next.action === 'remind_missing_signers'
+          const reminded = waitingForSigners && reminderSent?.issueKey === issueKey &&
+            reminderSent.stageId === stage.id && reminderSent.version === data.issue_version
+          const schemeReady = stage.id === 'stage_2_scheme' && stage.status === 'ready' &&
+            next.action === 'advance_status' && next.allowed
+          return (
+            <div className="row wrap" key={stage.id} style={{ alignItems: 'flex-start' }}>
+              <div className="col" style={{ flex: '1 1 260px', minWidth: 0, gap: 4, overflowWrap: 'anywhere' }}>
+                <div className="row wrap">
+                  <b>{tServer(stage.title)}</b>
+                  <span className={`badge ${STATUS_TONES[stage.status]}`}>{t(STATUS_LABELS[stage.status])}</span>
+                  {stage.id === data.current_stage && <span className="tiny faint">{t('当前阶段')}</span>}
+                </div>
+                {waitingForSigners && (
+                  <div className="col" style={{ gap: 4 }}>
+                    <b>{t('等待签核')}</b>
+                    {reminded && <span role="status">{t('已提醒缺签人员，等待签核。')}</span>}
+                    <span className="small">{t('下一步：缺签人员在「方案确认」中完成签核；签核与必填项齐备后，预检并推进至研发中。')}</span>
+                    <span className="tiny faint">{t('提醒会发送通知，不会代替签核或推进状态。')}</span>
+                  </div>
+                )}
+                {schemeReady && <span className="small">{t('会签与必填项已齐备，可预检并推进至研发中。')}</span>}
+                {next.reason && !next.allowed && <span className="small faint">{tServer(next.reason.message)}</span>}
+              </div>
+              <div className="row wrap" style={{ marginLeft: 'auto' }}>
+                {waitingForSigners && (
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    onClick={(event) => {
+                      const target = event.currentTarget.closest('.issue-main')
+                        ?.querySelector<HTMLElement>('[data-section="scheme-confirmation"]')
+                      target?.scrollIntoView({ block: 'start' })
+                      target?.focus({ preventScroll: true })
+                    }}
+                  >
+                    {t('前往方案确认')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn sm${waitingForSigners ? '' : ' primary'}`}
+                  style={{ height: 'auto', minHeight: 28, padding: '4px 10px', whiteSpace: 'normal', textAlign: 'left' }}
+                  disabled={!next.allowed || busy !== ''}
+                  title={next.reason ? tServer(next.reason.message) : undefined}
+                  onClick={() => { selectStage(stage.id); void runPreview(next, stage.id) }}
+                  data-testid={`delivery-advance-${stage.id}`}
+                >
+                  {busy === next.action ? t('预演中…') : tServer(next.label)}
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
       <div
         id={`delivery-focus-${issueKey}`}
-        className={`callout row wrap${selected.status === 'blocked' && !waitingForSigners ? ' danger' : ''}`}
+        className={`callout col${selected.status === 'blocked' && selected.next_action?.action !== 'remind_missing_signers' ? ' danger' : ''}`}
         style={{
-          alignItems: 'flex-start',
+          minWidth: 0,
+          overflowWrap: 'anywhere',
           ...(selected.status === 'ready' ? { background: 'var(--accent-soft)' } : {}),
         }}
         role="region"
         aria-label={t('阶段详情')}
       >
-        <div className="col" style={{ flex: '1 1 260px', minWidth: 0, gap: 6, overflowWrap: 'anywhere' }}>
-          <div className="row wrap">
-            <span className={`badge ${STATUS_TONES[selected.status]}`}>{t(STATUS_LABELS[selected.status])}</span>
-            <b>{tServer(selected.title)}</b>
-          </div>
-          {selected.evidence.length > 0 && (
-            <ul className="col" style={{ margin: 0, paddingLeft: 18, gap: 3 }}>
-              {selected.evidence.map((item) => <li key={item}>{tServer(item)}</li>)}
-            </ul>
-          )}
-          {selected.status === 'not_applicable' && <span>{t('此阶段不适用于当前项目模式。')}</span>}
-          {waitingForSigners && (
-            <div className="col" style={{ gap: 4 }}>
-              <b>{t('等待签核')}</b>
-              {reminded && <span role="status">{t('已提醒缺签人员，等待签核。')}</span>}
-              <span className="small">{t('下一步：缺签人员在「方案确认」中完成签核；签核与必填项齐备后，预检并推进至研发中。')}</span>
-              <span className="tiny faint">{t('提醒会发送通知，不会代替签核或推进状态。')}</span>
-            </div>
-          )}
-          {schemeReady && <span className="small">{t('会签与必填项已齐备，可预检并推进至研发中。')}</span>}
-          {owner && <span className="tiny faint">{t('责任方：{owner}', { owner })}</span>}
+        <div className="row wrap">
+          <span className={`badge ${STATUS_TONES[selected.status]}`}>{t(STATUS_LABELS[selected.status])}</span>
+          <b>{tServer(selected.title)}</b>
         </div>
-        {orderedActions.length > 0 && (
-          <div className="col" style={{ flex: '0 1 310px', minWidth: 0, marginLeft: 'auto' }}>
-            {waitingForSigners && (
-              <button
-                type="button"
-                className="btn sm primary"
-                onClick={(event) => {
-                  const target = event.currentTarget.closest('.issue-main')
-                    ?.querySelector<HTMLElement>('[data-section="scheme-confirmation"]')
-                  target?.scrollIntoView({ block: 'start' })
-                  target?.focus({ preventScroll: true })
-                }}
-              >
-                {t('前往方案确认')}
-              </button>
-            )}
-            {orderedActions.map((stage) => {
-              const next = stage.next_action!
-              return (
-                <div className="col" key={stage.id} style={{ gap: 4, alignItems: 'flex-start' }}>
-                  {stage.id !== selected.id && <span className="tiny faint">{tServer(stage.title)}</span>}
-                  <button
-                    type="button"
-                    className={`btn sm${next.action === 'remind_missing_signers' ? '' : ' primary'}`}
-                    style={{ height: 'auto', minHeight: 28, padding: '4px 10px', whiteSpace: 'normal', textAlign: 'left' }}
-                    disabled={!next.allowed || busy !== ''}
-                    title={next.reason ? tServer(next.reason.message) : undefined}
-                    onClick={() => { selectStage(stage.id); void runPreview(next, stage.id) }}
-                    data-testid={`delivery-advance-${stage.id}`}
-                  >
-                    {busy === next.action ? t('预演中…') : tServer(next.label)}
-                  </button>
-                  {next.reason && !next.allowed && (
-                    <span className="small faint" style={{ overflowWrap: 'anywhere' }}>{tServer(next.reason.message)}</span>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+        {selected.evidence.length > 0 && (
+          <ul className="col" style={{ margin: 0, paddingLeft: 18, gap: 3 }}>
+            {selected.evidence.map((item) => <li key={item}>{tServer(item)}</li>)}
+          </ul>
         )}
+        {selected.status === 'not_applicable' && <span>{t('此阶段不适用于当前项目模式。')}</span>}
+        {owner && <span className="tiny faint">{t('责任方：{owner}', { owner })}</span>}
       </div>
 
       {error && (
