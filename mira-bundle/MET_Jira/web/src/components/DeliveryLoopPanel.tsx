@@ -70,6 +70,9 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [reminderSent, setReminderSent] = useState<{
+    issueKey: string; stageId: string; version: number
+  } | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [selection, setSelection] = useState<{
     issueKey: string; currentStage: string | null; id: string
@@ -105,8 +108,18 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
         `/api/issues/${issueKey}/delivery-loop/advance`,
         advanceBody(next, null, data?.issue_version ?? 0),
       )
-      setPendingAction(next)
-      setIssuedPreview({ issueKey, stageId, result })
+      if (
+        next.action === 'remind_missing_signers' &&
+        result.outcome === 'noop' && !result.blocked &&
+        result.reasons.length === 1 && result.reasons[0].code === 'REMINDER_DEDUPED'
+      ) {
+        setIssuedPreview(null)
+        setPendingAction(null)
+        setReminderSent({ issueKey, stageId, version: result.issue_version })
+      } else {
+        setPendingAction(next)
+        setIssuedPreview({ issueKey, stageId, result })
+      }
     } catch (caught) {
       setError((caught as Error).message)
     } finally {
@@ -123,15 +136,19 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
         `/api/issues/${issueKey}/delivery-loop/advance`,
         advanceBody(pendingAction, preview.receipt_token, preview.issue_version),
       )
+      const reminded = pendingAction.action === 'remind_missing_signers' && result.outcome === 'applied'
+      if (reminded) setReminderSent({ issueKey, stageId: selected!.id, version: result.issue_version })
       const syncOnly = isSyncOnlyResult(result)
-      const message = syncOnly
+      const message = reminded
+        ? t('已提醒缺签人员，等待签核。')
+        : syncOnly
         ? t('仅同步软件快照，未转测')
         : result.outcome === 'applied'
           ? t('交接已执行，证据链已记录。')
           : result.outcome === 'noop'
             ? t('未发生改变')
             : t('交接部分执行，请查看阶段状态。')
-      setNotice(message)
+      setNotice(reminded ? '' : message)
       toast(message, result.outcome === 'applied' || result.outcome === 'partial' ? 'success' : 'info')
       setIssuedPreview(null)
       setPendingAction(null)
@@ -167,6 +184,11 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
 
   const owner = [selected.owner_role && tServer(selected.owner_role), selected.owner_name]
     .filter(Boolean).join(' · ')
+  const waitingForSigners = selected.next_action?.action === 'remind_missing_signers'
+  const reminded = waitingForSigners && reminderSent?.issueKey === issueKey &&
+    reminderSent.stageId === selected.id && reminderSent.version === data.issue_version
+  const schemeReady = selected.id === 'stage_2_scheme' && selected.status === 'ready' &&
+    selected.next_action?.action === 'advance_status' && selected.next_action.allowed
   const actions = data.stages.filter((stage) => stage.next_action && !stage.next_action.href)
   const orderedActions = [
     ...actions.filter((stage) => stage.id === selected.id),
@@ -180,6 +202,7 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
     setSelection({ issueKey, currentStage: data.current_stage, id })
     setIssuedPreview(null)
     setPendingAction(null)
+    setReminderSent(null)
   }
 
   return (
@@ -249,7 +272,7 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
 
       <div
         id={`delivery-focus-${issueKey}`}
-        className={`callout row wrap${selected.status === 'blocked' ? ' danger' : ''}`}
+        className={`callout row wrap${selected.status === 'blocked' && !waitingForSigners ? ' danger' : ''}`}
         style={{
           alignItems: 'flex-start',
           ...(selected.status === 'ready' ? { background: 'var(--accent-soft)' } : {}),
@@ -268,10 +291,33 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
             </ul>
           )}
           {selected.status === 'not_applicable' && <span>{t('此阶段不适用于当前项目模式。')}</span>}
+          {waitingForSigners && (
+            <div className="col" style={{ gap: 4 }}>
+              <b>{t('等待签核')}</b>
+              {reminded && <span role="status">{t('已提醒缺签人员，等待签核。')}</span>}
+              <span className="small">{t('下一步：缺签人员在「方案确认」中完成签核；签核与必填项齐备后，预检并推进至研发中。')}</span>
+              <span className="tiny faint">{t('提醒会发送通知，不会代替签核或推进状态。')}</span>
+            </div>
+          )}
+          {schemeReady && <span className="small">{t('会签与必填项已齐备，可预检并推进至研发中。')}</span>}
           {owner && <span className="tiny faint">{t('责任方：{owner}', { owner })}</span>}
         </div>
         {orderedActions.length > 0 && (
           <div className="col" style={{ flex: '0 1 310px', minWidth: 0, marginLeft: 'auto' }}>
+            {waitingForSigners && (
+              <button
+                type="button"
+                className="btn sm primary"
+                onClick={(event) => {
+                  const target = event.currentTarget.closest('.issue-main')
+                    ?.querySelector<HTMLElement>('[data-section="scheme-confirmation"]')
+                  target?.scrollIntoView({ block: 'start' })
+                  target?.focus({ preventScroll: true })
+                }}
+              >
+                {t('前往方案确认')}
+              </button>
+            )}
             {orderedActions.map((stage) => {
               const next = stage.next_action!
               return (
@@ -279,7 +325,7 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
                   {stage.id !== selected.id && <span className="tiny faint">{tServer(stage.title)}</span>}
                   <button
                     type="button"
-                    className="btn sm primary"
+                    className={`btn sm${next.action === 'remind_missing_signers' ? '' : ' primary'}`}
                     style={{ height: 'auto', minHeight: 28, padding: '4px 10px', whiteSpace: 'normal', textAlign: 'left' }}
                     disabled={!next.allowed || busy !== ''}
                     title={next.reason ? tServer(next.reason.message) : undefined}
@@ -343,7 +389,7 @@ export function DeliveryLoopPanel({ issueKey }: { issueKey: string }) {
               onClick={confirm}
               data-testid="delivery-confirm"
             >
-              {busy === 'confirm' ? t('执行中…') : t('确认推进')}
+              {busy === 'confirm' ? t('执行中…') : pendingAction?.action === 'remind_missing_signers' ? t('确认发送提醒') : t('确认推进')}
             </button>
           </div>
           {preview.receipt?.can_confirm === false && (

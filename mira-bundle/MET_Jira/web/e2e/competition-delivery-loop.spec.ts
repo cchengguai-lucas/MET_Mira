@@ -28,6 +28,84 @@ async function mockApi(page: Page, method: string, path: string, data?: unknown)
   return response.json()
 }
 
+test('signer reminder leads to scheme sign-off and a gated development advance', async ({ page }, testInfo) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+  page.on('response', (response) => { if (response.status() >= 500) errors.push(`${response.status()} ${response.url()}`) })
+  await api(page, 'POST', '/api/auth/login', { username: 'admin', password: 'admin-pass' })
+  const key = `SGN${Date.now().toString().slice(-6)}`
+  const signer = await api(page, 'POST', '/api/admin/users', {
+    username: `signer-${key}`, display_name: '合成软件签核人员', password: 'signer-pass',
+  })
+  await api(page, 'POST', '/api/projects', {
+    key, name: `[E2E] 提醒与签核 ${key}`, profile: 'electrical', work_mode: 'delivery',
+    visibility: 'members', plan_start_date: day(0), target_date: day(20),
+  })
+  await api(page, 'POST', `/api/projects/${key}/members`, { user_id: signer.id, role: 'member' })
+  const me = (await api(page, 'GET', '/api/auth/me')).user.id
+  const created = await api(page, 'POST', '/api/issues', {
+    project: key, type: 'requirement', title: '[E2E] 等待软件签核', description: '仅使用合成测试数据。',
+    assignee_id: me, due_date: day(9), involves_software: true, software_owner_id: signer.id,
+    software_jira_key: 'SWJIRA-2048', update_scope: ['合成接口'], verify_method: '本地合成验证',
+  })
+  const issueKey = created.key as string
+  const project = await api(page, 'GET', `/api/projects/${key}`)
+  const schemeStatus = project.statuses.find((row: { name: string }) => row.name === '方案讨论').id
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { status_id: schemeStatus })
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { scheme_note: '合成接口与验收步骤。' })
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { scheme_action: 'submit' })
+  await api(page, 'PATCH', `/api/issues/${issueKey}`, { electrical_scheme_ok: true, process_scheme_ok: true })
+  await page.goto(`/issues/${issueKey}`)
+  const panel = page.getByTestId('delivery-loop')
+  const reminder = panel.getByTestId('delivery-advance-stage_2_scheme')
+  const waiting = panel.getByRole('status')
+  await expect(panel).toContainText('等待签核')
+  await reminder.click()
+  await expect(panel.getByTestId('action-receipt')).toContainText('可安全确认')
+  await expect(waiting).toHaveCount(0)
+  await panel.getByRole('button', { name: '确认发送提醒' }).click()
+  await expect(waiting).toContainText('已提醒缺签人员，等待签核。')
+  await reminder.click()
+  await expect(waiting).toContainText('已提醒缺签人员，等待签核。')
+  await expect(panel.getByTestId('delivery-preview')).toHaveCount(0)
+  await expect(panel.getByTestId('delivery-confirm')).toHaveCount(0)
+  expect((await api(page, 'GET', `/api/issues/${issueKey}`)).status.name).toBe('方案讨论')
+  const screenshot = testInfo.outputPath('reminder-waiting-desktop.png')
+  await panel.screenshot({ path: screenshot })
+  await testInfo.attach('reminder-waiting-desktop', { path: screenshot, contentType: 'image/png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobile = testInfo.outputPath('reminder-waiting-mobile.png')
+  await panel.screenshot({ path: mobile })
+  await testInfo.attach('reminder-waiting-mobile', { path: mobile, contentType: 'image/png' })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await panel.getByRole('button', { name: '前往方案确认' }).click()
+  const target = page.locator('.issue-main [data-section="scheme-confirmation"]')
+  await expect(target).toBeFocused()
+  await expect(target).toBeInViewport()
+  await expect(target.locator('.fv[data-field="software_scheme_ok"]').getByRole('button', { name: '是', exact: true })).toBeEnabled()
+  await page.goto(`/issues/${issueKey}?issue=${issueKey}`)
+  const overlay = page.getByRole('dialog')
+  await overlay.getByRole('button', { name: '前往方案确认' }).click()
+  await expect(overlay.locator('[data-section="scheme-confirmation"]')).toBeFocused()
+  await page.goto(`/issues/${issueKey}`)
+  await api(page, 'POST', '/api/auth/login', { username: `signer-${key}`, password: 'signer-pass' })
+  await page.reload()
+  await panel.getByRole('button', { name: '前往方案确认' }).click()
+  await expect(target.locator('.fv[data-field="electrical_scheme_ok"]').getByRole('button', { name: '是', exact: true })).toBeDisabled()
+  await target.locator('.fv[data-field="software_scheme_ok"]').getByRole('button', { name: '是', exact: true }).click()
+  await expect(target).toContainText('合成软件签核人员')
+  await api(page, 'POST', '/api/auth/login', { username: 'admin', password: 'admin-pass' })
+  await page.reload()
+  await expect(panel).toContainText('会签与必填项已齐备，可预检并推进至研发中。')
+  await reminder.click()
+  await expect(panel.getByTestId('action-receipt')).toContainText('可安全确认')
+  await panel.getByTestId('delivery-confirm').click()
+  await expect(panel.getByTestId('delivery-stage-stage_3_software_handoff')).toHaveAttribute('aria-pressed', 'true')
+  expect((await api(page, 'GET', `/api/issues/${issueKey}`)).status.name).toBe('研发中')
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('delivery loop: red receipt, authorized sync, green handoff and ledger', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   const consoleErrors: string[] = []

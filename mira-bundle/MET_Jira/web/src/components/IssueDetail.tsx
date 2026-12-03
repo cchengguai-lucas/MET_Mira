@@ -214,7 +214,7 @@ function InlineText({
 function SectionCard({ section, editable, children, label, extra }: { section: string; editable: boolean; children: ReactNode; label?: string; extra?: ReactNode }) {
   const accent = SECTION_META[section]?.color ?? 'var(--sec-default)'
   return (
-    <div className="section-card" style={{ '--section-accent': accent } as CSSProperties}>
+    <div data-section={section === 'scheme' ? 'scheme-confirmation' : undefined} tabIndex={section === 'scheme' ? -1 : undefined} className="section-card" style={{ '--section-accent': accent } as CSSProperties}>
       <div className="section-head">
         {label ?? sectionName(section)}
         {extra}

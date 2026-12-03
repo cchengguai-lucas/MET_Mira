@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { DeliveryLoopPanel, advanceBody, isSyncOnlyResult } from './DeliveryLoopPanel'
-import type { DeliveryLoop, DeliveryLoopAction, DeliveryLoopStage } from '../types'
+import type { DeliveryAdvanceResult, DeliveryLoop, DeliveryLoopAction, DeliveryLoopStage } from '../types'
 
 vi.mock('../context', () => ({
   useApp: () => ({ toast: vi.fn(), currentProject: 'DLV' }),
@@ -65,7 +65,10 @@ function renderLoop(data = loop()) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
   client.setQueryData(['delivery-loop', data.issue_key], data)
   render(createElement(QueryClientProvider, { client },
-    createElement(MemoryRouter, {}, createElement(DeliveryLoopPanel, { issueKey: data.issue_key })),
+    createElement(MemoryRouter, {}, createElement('div', { className: 'issue-main' },
+      createElement(DeliveryLoopPanel, { issueKey: data.issue_key }),
+      createElement('section', { id: `scheme-confirmation-${data.issue_key}`, 'data-section': 'scheme-confirmation', tabIndex: -1 }, '合成方案确认表单'),
+    )),
   ))
   return client
 }
@@ -87,6 +90,112 @@ it.each(['manual', 'automatic'])('cancels the prior receipt after %s stage selec
   if (change === 'manual') fireEvent.click(screen.getByTestId('delivery-stage-intake'))
   else client.setQueryData(['delivery-loop', 'DLV-1'], { ...loop(), current_stage: 'handoff' })
   await waitFor(() => expect(screen.queryByTestId('delivery-preview')).not.toBeInTheDocument())
+})
+
+function reminderResult(code = 'OK'): DeliveryAdvanceResult {
+  const ready = code === 'OK'
+  return {
+    action: 'remind_missing_signers', dry_run: true, issue_version: 1,
+    outcome: ready ? 'preview' : 'noop', blocked: false,
+    reasons: ready ? [] : [{ code, message: code === 'REMINDER_DEDUPED' ? '近期已提醒' : '没有可通知的签核人员', fields: [] }],
+    from_status_id: 1, target_status_id: null, resulting_status_id: 1,
+    effects: {}, preview: null, preview_intent: null,
+    receipt_token: ready ? 'synthetic-receipt' : null,
+    receipt: {
+      simulated_at: '2026-12-03T10:00:00Z', fingerprint_version: 'mira-world-v1',
+      world_fingerprint: 'synthetic-fingerprint', status: ready ? 'ready' : 'blocked',
+      can_confirm: ready, field_diffs: [],
+      gate_verdict: { allowed: ready, code, reason: ready ? '可执行此意图' : '近期已提醒', missing_items: [] },
+      planned_notifications: ready ? [{ recipient: '合成软件负责人', channel: 'in_app', summary: '等待方案签核' }] : [],
+      schedule_impact: { work_mode: 'delivery', status: 'unavailable' },
+    },
+    delivery_loop: loop(),
+  }
+}
+
+describe('signer reminder follow-up', () => {
+  it('replaces only a deduped reminder with waiting guidance instead of an error receipt', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue(reminderResult('REMINDER_DEDUPED'))
+    renderLoop()
+    fireEvent.click(screen.getByTestId('delivery-advance-scheme'))
+    const waiting = await screen.findByRole('status')
+    expect(waiting).toHaveTextContent('已提醒缺签人员，等待签核。')
+    expect(waiting).not.toHaveClass('danger')
+    expect(screen.queryByTestId('action-receipt')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('delivery-confirm')).not.toBeInTheDocument()
+    expect(within(focus()).getByRole('button', { name: '前往方案确认' })).toBeEnabled()
+    expect(focus()).toHaveTextContent('提醒会发送通知，不会代替签核或推进状态。')
+  })
+
+  it('does not claim reminders were sent until a confirmable preview is applied', async () => {
+    vi.spyOn(api, 'post')
+      .mockResolvedValueOnce(reminderResult())
+      .mockResolvedValueOnce({ ...reminderResult(), dry_run: false, outcome: 'applied', effects: { notified_user_ids: [2] } })
+    renderLoop()
+    fireEvent.click(screen.getByTestId('delivery-advance-scheme'))
+    await screen.findByTestId('action-receipt')
+    expect(screen.queryByText('已提醒缺签人员，等待签核。')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认发送提醒' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已提醒缺签人员，等待签核。'))
+    expect(screen.queryByTestId('delivery-preview')).not.toBeInTheDocument()
+    expect(within(focus()).getByRole('button', { name: '前往方案确认' })).toBeEnabled()
+  })
+
+  it.each(['NO_ELIGIBLE_SIGNERS', 'ALREADY_COMPLETE'])('preserves the real receipt for %s', async (code) => {
+    vi.spyOn(api, 'post').mockResolvedValue(reminderResult(code))
+    renderLoop()
+    fireEvent.click(screen.getByTestId('delivery-advance-scheme'))
+    expect(await screen.findByTestId('action-receipt')).toHaveClass('danger')
+    expect(screen.getByTestId('delivery-confirm')).toBeDisabled()
+    expect(screen.queryByText('已提醒缺签人员，等待签核。')).not.toBeInTheDocument()
+  })
+
+  it('does not hide a blocked result even when it contains a dedupe reason', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue({ ...reminderResult('REMINDER_DEDUPED'), blocked: true })
+    renderLoop()
+    fireEvent.click(screen.getByTestId('delivery-advance-scheme'))
+    expect(await screen.findByTestId('action-receipt')).toHaveClass('danger')
+  })
+
+  it('focuses the current issue scheme confirmation target without executing an action', () => {
+    renderLoop()
+    const target = screen.getByText('合成方案确认表单')
+    target.scrollIntoView = vi.fn()
+    fireEvent.click(screen.getByRole('button', { name: '前往方案确认' }))
+    expect(target).toHaveFocus()
+    expect(screen.queryByTestId('delivery-preview')).not.toBeInTheDocument()
+  })
+
+  it('focuses its own form when the same issue is also open in a background view', () => {
+    render(createElement('section', { id: 'scheme-confirmation-DLV-1', 'data-section': 'scheme-confirmation', tabIndex: -1 }, '后台方案确认表单'))
+    const background = screen.getByText('后台方案确认表单')
+    background.scrollIntoView = vi.fn()
+    renderLoop()
+    const target = screen.getByText('合成方案确认表单')
+    target.scrollIntoView = vi.fn()
+    fireEvent.click(screen.getByRole('button', { name: '前往方案确认' }))
+    expect(target).toHaveFocus()
+    expect(background).not.toHaveFocus()
+  })
+
+  it('offers development advance guidance only when scheme and target gates are ready', () => {
+    const data = loop()
+    data.current_stage = 'stage_2_scheme'
+    data.stages[1] = stage('stage_2_scheme', '方案会签', 'ready', ['三方已签核'], action('advance_status'))
+    renderLoop(data)
+    expect(focus()).toHaveTextContent('会签与必填项已齐备，可预检并推进至研发中。')
+    expect(within(focus()).getByTestId('delivery-advance-stage_2_scheme')).toBeEnabled()
+    expect(screen.queryByRole('button', { name: '前往方案确认' })).not.toBeInTheDocument()
+  })
+
+  it('does not carry a reminder notice into a changed scheme version', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue(reminderResult('REMINDER_DEDUPED'))
+    const client = renderLoop()
+    fireEvent.click(screen.getByTestId('delivery-advance-scheme'))
+    await screen.findByRole('status')
+    client.setQueryData(['delivery-loop', 'DLV-1'], { ...loop(), issue_version: 2 })
+    await waitFor(() => expect(screen.queryByText('已提醒缺签人员，等待签核。')).not.toBeInTheDocument())
+  })
 })
 
 describe('delivery stage focus', () => {
