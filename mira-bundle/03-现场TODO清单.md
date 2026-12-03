@@ -1,6 +1,6 @@
 # Mira 参赛全流程 & 实时同步 Todo List（Mac + Windows 双端统一版）
 
-> **最后同步时间**：2026-12-02 23:35（当前最新代码提交：`feat/deliver-loop` @ `7dcca59`；对外测试数字口径已全部统一为 `docs/deliver/04-qa-delivery-report.md`）
+> **最后同步时间**：2026-12-03 10:04（当前最新代码提交：`feat/deliver-loop` @ `ad44bd5`；对外主口径统一以 `docs/deliver/04-qa-delivery-report.md` 为准；`ad44bd5` 终检全绿：后端 129 passed、前端单测 73 passed、i18n 3019 条、Playwright E2E 2 passed、入口 JS 577.6/580 kB、CSS 260.9/262 kB、ruff 0 报错）
 > - **挑战方向**：`DELIVER / 全流程交付`
 > - **规定开发时段**：**12 月 2 日 14:00 — 12 月 3 日 10:30**（10:30 参评版本定稿 / 停码锁版，10:30—11:00 提交作品材料）
 > - **次日官方日程（DAY 02）**：08:45 入场 → 09:00—10:30 继续开发调试测试 → 10:30 定稿 → 10:30—11:00 提交材料 → **11:00—12:50 午餐/候场** → **12:50—15:50 现场 Demo 路演（5 分钟/队）** → 16:00—16:30 评分与技术复核 → 16:30—17:30 颁奖与点评
@@ -137,17 +137,19 @@
 | **16:30—17:30** | 颁奖与点评 | 听点评、记录反馈 |
 
 ### 明早 09:00—10:30 必勾收尾项
-- [ ] **录制 2 分钟一镜到底兜底视频**（放桌面，防投屏/网络异常）。
+- [x] **全局终检与双机互联沙盒部署（`ad44bd5`）** `[Mac ✅]`：已完成 `e489c4f`（AI `simulate_schedule` 路由接线）与 `ad44bd5`（固定「当前阶段待办」区）全门禁回归（后端 129 passed、Vitest 73 passed、i18n 3019 条、Playwright E2E 2 passed、ruff 0 报错）；双机隔离沙盒已重置并运行在 `http://10.0.44.49:18800`（IP 白名单仅放行本机与 `10.0.44.49`/`10.0.44.50`）+ Mock Jira `127.0.0.1:18787`。
+- [x] **桌面 6 件套分类提交包与演示 SOP 归档** `[Mac ✅]`：已整理至 `/Users/Lukas/Desktop/Mira-DELIVER-最终提交包/`（含 `00-提交总览与操作SOP.md`、`01`~`07` 分类目录，零密钥/零脏文件扫描通过；待人工补齐 `04-AI工具使用记录/screenshots/` 剩余截图与 `07-兜底演示视频`）。
+- [ ] **录制 2 分钟一镜到底兜底视频**（放桌面 `07-兜底演示视频（待录放入）/`，防投屏/网络异常）。
 - [ ] **10:30 准时停码锁版**：
   ```bash
   git -C /Users/Lukas/MET_Mira status -sb
-  git -C /Users/Lukas/MET_Mira tag -a final-submission -m "Final submission (Meta-DELIVER head_seq=7, head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1)"
+  git -C /Users/Lukas/MET_Mira tag -a final-submission -m "Final submission @ ad44bd5 (Meta-DELIVER head_seq=7, head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1)"
   git -C /Users/Lukas/MET_Mira push origin feat/deliver-loop --tags
   ```
-- [ ] **10:30—11:00 钉钉上传提交 6 件套**：
-  - [ ] ① 可运行 Demo（含 Mac/Windows 双端说明、`.env.local.example`、Mock Jira 与一键重置沙箱脚本）；
-  - [ ] ② 源码或工程材料（GitHub 仓库 + `baseline-pre-comp` `4e63712` + `final-submission` SHA）；
-  - [ ] ③ 3–5 页项目说明 PPT（Qoder `PPT` Plugin 生成定稿）；
-  - [ ] ④ AI 工具使用记录（Qoder 4-Agent 分工、4 Plugins 与 `/code-review` 过程截图说明）；
-  - [ ] ⑤ 测试结果报告（`docs/deliver/04-qa-delivery-report.md`，含实测结果与诚实局限）；
-  - [ ] ⑥ DELIVER 专项证据（`docs/deliver/01~04` 四份交接文档 + 分阶段 Git commits + 链上 Meta-DELIVER 记录）。
+- [ ] **10:30—11:00 钉钉上传提交 6 件套**（按桌面 `/Users/Lukas/Desktop/Mira-DELIVER-最终提交包/01~06` 逐项上传并打开抽检）：
+  - [x] ① 可运行 Demo（`01-可运行Demo说明与启动指南/` 已就绪）`[Mac ✅]`；
+  - [x] ② 源码或工程材料（`02-源码与工程材料/` 已就绪，`baseline-pre-comp` `4e63712` → `ad44bd5`）`[Mac ✅]`；
+  - [x] ③ 路演说明 PPT（`03-路演PPT/Mira-DELIVER-路演故事版-主需求增强版.pptx` 已就绪）`[Mac ✅]`；
+  - [ ] ④ AI 工具使用记录（`04-AI工具使用记录/` 文字已完稿，待补齐 4 张 Qoder 过程截图）；
+  - [x] ⑤ 测试结果报告（`05-测试结果报告/` 含 `04-qa-delivery-report.md` 与终验汇总）`[Mac ✅]`；
+  - [x] ⑥ DELIVER 专项证据（`06-DELIVER专项交付证据/` 含 `01~04` 交接文档 + Meta-DELIVER `head_seq=7` + 分阶段 Git 记录）`[Mac ✅]`。
