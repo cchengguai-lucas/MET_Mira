@@ -28,7 +28,7 @@ async function mockApi(page: Page, method: string, path: string, data?: unknown)
   return response.json()
 }
 
-test('delivery loop: red receipt, authorized sync, green handoff and ledger', async ({ page }) => {
+test('delivery loop: red receipt, authorized sync, green handoff and ledger', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   const consoleErrors: string[] = []
   const serverErrors: string[] = []
@@ -106,17 +106,63 @@ test('delivery loop: red receipt, authorized sync, green handoff and ledger', as
   await expect(panel).toBeVisible()
   const handoffStage = page.getByTestId('delivery-stage-stage_3_software_handoff')
   await expect(handoffStage).toContainText('受阻')
-  const stageToggle = handoffStage.getByRole('button')
-  await expect(stageToggle).toHaveAttribute('aria-expanded', 'false')
-  await stageToggle.click()
-  await expect(stageToggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(handoffStage.locator('.delivery-stage-evidence')).toBeVisible()
-  await stageToggle.click()
-  await expect(stageToggle).toHaveAttribute('aria-expanded', 'false')
-  const historyToggle = panel.getByRole('button', { name: /展开全部|收起交接记录/ })
+  await expect(handoffStage).toHaveAttribute('aria-pressed', 'true')
+  const focus = panel.getByRole('region', { name: '阶段详情' })
+  const loop = await api(page, 'GET', `/api/issues/${issueKey}/delivery-loop`)
+  const handoff = loop.stages.find((stage: { id: string }) => stage.id === 'stage_3_software_handoff')
+  for (const evidence of handoff.evidence) {
+    await expect(focus.getByText(evidence, { exact: true })).toBeVisible()
+  }
+  await expect(focus.getByTestId('delivery-advance-stage_3_software_handoff')).toBeEnabled()
+  await expect(page.getByTestId('delivery-preview')).toHaveCount(0)
+  const stepperHeight = await panel.locator('.delivery-stages').evaluate((node) => node.getBoundingClientRect().height)
+  const intakeStage = panel.getByTestId('delivery-stage-stage_1_intake')
+  await intakeStage.focus()
+  await page.keyboard.press('Enter')
+  await expect(intakeStage).toHaveAttribute('aria-pressed', 'true')
+  await expect(handoffStage).toHaveAttribute('aria-pressed', 'false')
+  await expect(focus).toContainText('需求起草与分诊')
+  expect(await panel.locator('.delivery-stages').evaluate((node) => node.getBoundingClientRect().height)).toBe(stepperHeight)
+  await handoffStage.click()
+  for (const evidence of handoff.evidence) {
+    await expect(focus.getByText(evidence, { exact: true })).toBeVisible()
+  }
+  for (const stage of loop.stages) {
+    const title = panel.getByTestId(`delivery-stage-${stage.id}`).locator('b')
+    await expect(title).toHaveText(stage.title)
+    expect(await title.evaluate((node) => getComputedStyle(node).textOverflow)).not.toBe('ellipsis')
+  }
+  const historyBar = panel.getByTestId('delivery-history-bar')
+  await expect(historyBar).toContainText(`最近交接：${loop.recent_handoffs[0].message}`)
+  await expect(panel.getByTestId('delivery-history-list')).toHaveCount(0)
+  const historyToggle = historyBar.getByRole('button', { name: /展开全部|收起交接记录/ })
+  await expect(historyToggle).toHaveAttribute('aria-expanded', 'false')
   await historyToggle.click()
   await expect(historyToggle).toHaveText('收起交接记录')
+  await expect(panel.getByTestId('delivery-history-list')).toBeVisible()
   await historyToggle.click()
+  await expect(historyToggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel.getByTestId('delivery-history-list')).toHaveCount(0)
+
+  const desktopScreenshot = testInfo.outputPath('delivery-stepper-desktop.png')
+  await panel.screenshot({ path: desktopScreenshot })
+  await testInfo.attach('delivery-stepper-desktop', { path: desktopScreenshot, contentType: 'image/png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const stepPositions = await panel.locator('.delivery-stages > button').evaluateAll((nodes) =>
+    nodes.map((node) => ({ x: node.getBoundingClientRect().x, y: node.getBoundingClientRect().y })),
+  )
+  expect(stepPositions).toHaveLength(4)
+  expect(stepPositions[0].y).toBe(stepPositions[1].y)
+  expect(stepPositions[2].y).toBe(stepPositions[3].y)
+  expect(stepPositions[2].y).toBeGreaterThan(stepPositions[0].y)
+  for (const evidence of handoff.evidence) {
+    await expect(focus.getByText(evidence, { exact: true })).toBeVisible()
+  }
+  expect(await historyBar.locator('span').first().evaluate((node) => getComputedStyle(node).whiteSpace)).toBe('nowrap')
+  const mobileScreenshot = testInfo.outputPath('delivery-stepper-mobile.png')
+  await panel.screenshot({ path: mobileScreenshot })
+  await testInfo.attach('delivery-stepper-mobile', { path: mobileScreenshot, contentType: 'image/png' })
+  await page.setViewportSize({ width: 1280, height: 720 })
 
   await page.getByTestId('delivery-advance-stage_3_software_handoff').click()
   const preview = page.getByTestId('delivery-preview')
@@ -168,7 +214,10 @@ test('delivery loop: red receipt, authorized sync, green handoff and ledger', as
   const moved = await api(page, 'GET', `/api/issues/${issueKey}`)
   expect(moved.status.name).toBe('测试中')
   await expect(page.getByTestId('delivery-stage-stage_3_software_handoff')).toContainText('已完成')
-  await expect(page.getByTestId('delivery-loop')).toContainText('状态已流转')
+  await expect(panel.getByTestId('delivery-stage-stage_4_schedule_risk')).toHaveAttribute('aria-pressed', 'true')
+  await historyToggle.click()
+  await expect(panel.getByTestId('delivery-history-list')).toContainText('状态已流转')
+  await historyToggle.click()
 
   await page.goto(`/projects/${key}/summary`)
   await expect(page.getByTestId('metrics-card')).toBeVisible()
