@@ -140,7 +140,7 @@
 - [x] **全局终检与双机互联沙盒部署（`ad44bd5`）** `[Mac ✅]`：已完成 `e489c4f`（AI `simulate_schedule` 路由接线）与 `ad44bd5`（固定「当前阶段待办」区）全门禁回归（后端 129 passed、Vitest 73 passed、i18n 3019 条、Playwright E2E 2 passed、ruff 0 报错）；双机隔离沙盒已重置并运行在 `http://10.0.44.49:18800`（IP 白名单仅放行本机与 `10.0.44.49`/`10.0.44.50`）+ Mock Jira `127.0.0.1:18787`。
 - [x] **桌面 6 件套分类提交包与演示 SOP 归档** `[Mac ✅]`：已整理至 `/Users/Lukas/Desktop/Mira-DELIVER-最终提交包/`（含 `00-提交总览与操作SOP.md`、`01`~`07` 分类目录，零密钥/零脏文件扫描通过；待人工补齐 `04-AI工具使用记录/screenshots/` 剩余截图与 `07-兜底演示视频`）。
 - [ ] **录制 2 分钟一镜到底兜底视频**（放桌面 `07-兜底演示视频（待录放入）/`，防投屏/网络异常）。
-- [ ] **10:30 准时停码锁版**：
+- [x] **10:30 准时停码锁版** `[Mac ✅]`（已于 10:23 停码并打 `final-submission` 标签推送至 `origin`）：
   ```bash
   git -C /Users/Lukas/MET_Mira status -sb
   git -C /Users/Lukas/MET_Mira tag -a final-submission -m "Final submission @ ad44bd5 (Meta-DELIVER head_seq=7, head_hash=fdda769300eee9383b22d2dc22e821447dfd59f77aaa81d389e96586123a31a1)"
@@ -148,8 +148,8 @@
   ```
 - [ ] **10:30—11:00 钉钉上传提交 6 件套**（按桌面 `/Users/Lukas/Desktop/Mira-DELIVER-最终提交包/01~06` 逐项上传并打开抽检）：
   - [x] ① 可运行 Demo（`01-可运行Demo说明与启动指南/` 已就绪）`[Mac ✅]`；
-  - [x] ② 源码或工程材料（`02-源码与工程材料/` 已就绪，`baseline-pre-comp` `4e63712` → `ad44bd5`）`[Mac ✅]`；
+  - [x] ② 源码或工程材料（`02-源码与工程材料/` 已就绪，`baseline-pre-comp` `4e63712` → `final-submission`）`[Mac ✅]`；
   - [x] ③ 路演说明 PPT（`03-路演PPT/Mira-DELIVER-路演故事版-主需求增强版.pptx` 已就绪）`[Mac ✅]`；
-  - [ ] ④ AI 工具使用记录（`04-AI工具使用记录/` 文字已完稿，待补齐 4 张 Qoder 过程截图）；
+  - [x] ④ AI 工具使用记录（`04-AI工具使用记录/` 文字 + 5 张 Qoder 过程截图已就绪）`[Mac ✅]`；
   - [x] ⑤ 测试结果报告（`05-测试结果报告/` 含 `04-qa-delivery-report.md` 与终验汇总）`[Mac ✅]`；
   - [x] ⑥ DELIVER 专项证据（`06-DELIVER专项交付证据/` 含 `01~04` 交接文档 + Meta-DELIVER `head_seq=7` + 分阶段 Git 记录）`[Mac ✅]`。
